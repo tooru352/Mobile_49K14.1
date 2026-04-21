@@ -3,8 +3,9 @@ class CommentModel {
   final String authorName;
   final String authorInitials;
   final int avatarColorValue;
-  String content; // non-final để có thể chỉnh sửa
+  String content;
   final String timeAgo;
+  final String? createdAt; // ISO string để tính thời gian thực
   final bool isOwner;
   final bool isPostOwner;
   int likes;
@@ -18,6 +19,7 @@ class CommentModel {
     required this.avatarColorValue,
     required this.content,
     required this.timeAgo,
+    this.createdAt,
     this.isOwner = false,
     this.isPostOwner = false,
     this.likes = 0,

@@ -1,0 +1,170 @@
+const Comment = require('../models/Comment');
+const Post = require('../models/Post');
+const Notification = require('../models/Notification');
+
+// GET /api/posts/:postId/comments
+const getComments = async (req, res, next) => {
+  try {
+    // Fetch top-level comments
+    const topLevel = await Comment.find({
+      post: req.params.postId,
+      parentComment: null,
+      isDeleted: false,
+    })
+      .populate('author', 'name avatarUrl jobTitle')
+      .sort({ createdAt: 1 });
+
+    // Fetch replies for each top-level comment
+    const result = await Promise.all(
+      topLevel.map(async (comment) => {
+        const replies = await Comment.find({
+          post: req.params.postId,
+          parentComment: comment._id,
+          isDeleted: false,
+        })
+          .populate('author', 'name avatarUrl jobTitle')
+          .sort({ createdAt: 1 });
+
+        return { ...comment.toJSON(), replies };
+      })
+    );
+
+    res.json({ success: true, data: result });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// POST /api/posts/:postId/comments
+const createComment = async (req, res, next) => {
+  try {
+    const { content, parentComment } = req.body;
+
+    const post = await Post.findOne({ _id: req.params.postId, isDeleted: false });
+    if (!post) {
+      return res.status(404).json({ success: false, message: 'Post not found' });
+    }
+
+    const comment = await Comment.create({
+      post: req.params.postId,
+      author: req.user._id,
+      content,
+      parentComment: parentComment || null,
+    });
+
+    // Increment comment count on post
+    await Post.findByIdAndUpdate(req.params.postId, { $inc: { commentCount: 1 } });
+
+    // Notify post author
+    if (post.author.toString() !== req.user._id.toString()) {
+      await Notification.create({
+        recipient: post.author,
+        sender: req.user._id,
+        type: 'comment_post',
+        message: `${req.user.name} đã bình luận: "${content.substring(0, 50)}"`,
+        refModel: 'Post',
+        refId: post._id,
+      });
+    }
+
+    await comment.populate('author', 'name avatarUrl jobTitle');
+    res.status(201).json({ success: true, data: comment });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// PATCH /api/posts/:postId/comments/:commentId
+const updateComment = async (req, res, next) => {
+  try {
+    const comment = await Comment.findOne({
+      _id: req.params.commentId,
+      post: req.params.postId,
+      isDeleted: false,
+    });
+
+    if (!comment) {
+      return res.status(404).json({ success: false, message: 'Comment not found' });
+    }
+
+    if (comment.author.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ success: false, message: 'Not authorized' });
+    }
+
+    comment.content = req.body.content;
+    await comment.save();
+    await comment.populate('author', 'name avatarUrl jobTitle');
+
+    res.json({ success: true, data: comment });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// DELETE /api/posts/:postId/comments/:commentId
+const deleteComment = async (req, res, next) => {
+  try {
+    const comment = await Comment.findOne({
+      _id: req.params.commentId,
+      post: req.params.postId,
+      isDeleted: false,
+    });
+
+    if (!comment) {
+      return res.status(404).json({ success: false, message: 'Comment not found' });
+    }
+
+    if (comment.author.toString() !== req.user._id.toString() && req.user.role === 'staff') {
+      return res.status(403).json({ success: false, message: 'Not authorized' });
+    }
+
+    comment.isDeleted = true;
+    await comment.save();
+
+    await Post.findByIdAndUpdate(req.params.postId, { $inc: { commentCount: -1 } });
+
+    res.json({ success: true, message: 'Comment deleted' });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// POST /api/posts/:postId/comments/:commentId/like
+const toggleCommentLike = async (req, res, next) => {
+  try {
+    const comment = await Comment.findOne({
+      _id: req.params.commentId,
+      isDeleted: false,
+    });
+
+    if (!comment) {
+      return res.status(404).json({ success: false, message: 'Comment not found' });
+    }
+
+    const userId = req.user._id;
+    const alreadyLiked = comment.likes.includes(userId);
+
+    if (alreadyLiked) {
+      comment.likes.pull(userId);
+    } else {
+      comment.likes.push(userId);
+      if (comment.author.toString() !== userId.toString()) {
+        await Notification.create({
+          recipient: comment.author,
+          sender: userId,
+          type: 'like_comment',
+          message: `${req.user.name} đã thích bình luận của bạn`,
+          refModel: 'Comment',
+          refId: comment._id,
+        });
+      }
+    }
+
+    await comment.save();
+    res.json({ success: true, liked: !alreadyLiked, likeCount: comment.likes.length });
+  } catch (error) {
+    next(error);
+  }
+};
+
+module.exports = { getComments, createComment, updateComment, deleteComment, toggleCommentLike };

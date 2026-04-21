@@ -41,8 +41,8 @@ class AppAvatars {
   static const linhChi = 'https://i.pravatar.cc/150?u=linhchi';
   static const anhTuan = 'https://watermark.lovepik.com/photo/20211130/large/lovepik-business-mens-office-picture_501225789.jpg';
   static const hoangYen = 'https://img.lovepik.com/photo/50071/4773.jpg_wh860.jpg';
-  static const sonTung = 'https://i.pravatar.cc/150?u=sontung';
-  static const baoNgoc = 'https://phanri.plus/wp-content/uploads/2021/09/nhan-vien-van-phong.jpg';
+  static const sonTung = 'https://watermark.lovepik.com/photo/20211201/large/lovepik-young-business-male-office-image-picture_501365973.jpg';
+  static const baoNgoc = 'https://watermark.lovepik.com/photo/20211201/large/lovepik-business-woman-office-card-picture_501270119.jpg';
   static const maiPhuong = 'https://img.lovepik.com/photo/50118/2263.jpg_wh860.jpg';
   // new_message_sheet avatars
   static const vanHung = 'https://i.pravatar.cc/150?u=vanhung';

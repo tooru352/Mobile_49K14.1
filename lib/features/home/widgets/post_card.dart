@@ -4,6 +4,8 @@ import '../../../features/post/models/post_model.dart';
 import '../../../features/interaction/screens/comment_screen.dart';
 import '../../../features/interaction/screens/likes_screen.dart';
 import '../../../features/interaction/screens/share_sheet.dart';
+import '../../../core/services/post_service.dart';
+import '../../../core/services/api_client.dart';
 
 export '../../../features/post/models/post_model.dart';
 
@@ -26,6 +28,7 @@ class PostCard extends StatefulWidget {
 class _PostCardState extends State<PostCard> {
   bool _liked = false;
   late int _likes;
+  bool _likeLoading = false;
 
   @override
   void initState() {
@@ -33,12 +36,43 @@ class _PostCardState extends State<PostCard> {
     _likes = widget.post.likes;
   }
 
+  // ── Like / Unlike → lưu vào DB ──────────────────────────────────────────────
+  Future<void> _toggleLike() async {
+    debugPrint('LIKE CALLED: postId=${widget.post.id}, loading=$_likeLoading');
+    if (_likeLoading || widget.post.id == null) {
+      debugPrint('LIKE SKIPPED: id null or loading');
+      return;
+    }
+    setState(() {
+      _likeLoading = true;
+      _liked = !_liked;
+      _likes += _liked ? 1 : -1;
+    });
+    try {
+      debugPrint('LIKE: postId=${widget.post.id}');
+      final res = await PostService.toggleLike(widget.post.id!);
+      debugPrint('LIKE response: $res');
+      setState(() {
+        _liked = res['liked'] as bool? ?? _liked;
+        _likes = (res['likeCount'] as num?)?.toInt() ?? _likes;
+      });
+    } catch (e) {
+      debugPrint('LIKE ERROR: $e');
+      // Rollback nếu lỗi
+      setState(() {
+        _liked = !_liked;
+        _likes += _liked ? 1 : -1;
+      });
+    } finally {
+      setState(() => _likeLoading = false);
+    }
+  }
+
   void _showOptions() {
     showModalBottomSheet(
       context: context,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
       builder: (_) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Column(
@@ -47,19 +81,12 @@ class _PostCardState extends State<PostCard> {
             ListTile(
               leading: const Icon(Icons.edit_outlined, color: Color(0xFF1565C0)),
               title: const Text('Chỉnh sửa bài viết'),
-              onTap: () {
-                Navigator.pop(context);
-                widget.onEdit?.call();
-              },
+              onTap: () { Navigator.pop(context); widget.onEdit?.call(); },
             ),
             ListTile(
               leading: const Icon(Icons.delete_outline, color: Colors.red),
-              title: const Text('Xóa bài viết',
-                  style: TextStyle(color: Colors.red)),
-              onTap: () {
-                Navigator.pop(context);
-                widget.onDelete?.call();
-              },
+              title: const Text('Xóa bài viết', style: TextStyle(color: Colors.red)),
+              onTap: () { Navigator.pop(context); widget.onDelete?.call(); },
             ),
           ],
         ),
@@ -71,8 +98,7 @@ class _PostCardState extends State<PostCard> {
   Widget build(BuildContext context) {
     final post = widget.post;
     final avatarColor = Color(post.avatarColorValue);
-    final badgeColor =
-        post.badgeColorValue != null ? Color(post.badgeColorValue!) : null;
+    final badgeColor = post.badgeColorValue != null ? Color(post.badgeColorValue!) : null;
 
     return Container(
       color: Colors.white,
@@ -81,17 +107,14 @@ class _PostCardState extends State<PostCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header
+          // ── Header ──────────────────────────────────────────────────────────
           Row(
             children: [
               CircleAvatar(
                 backgroundColor: avatarColor,
                 radius: 22,
                 child: Text(post.authorInitials,
-                    style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14)),
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -101,28 +124,24 @@ class _PostCardState extends State<PostCard> {
                     Row(
                       children: [
                         Text(post.authorName,
-                            style: const TextStyle(
-                                fontWeight: FontWeight.bold, fontSize: 14)),
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                         if (post.badge != null) ...[
                           const SizedBox(width: 6),
                           Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 2),
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                             decoration: BoxDecoration(
                               color: badgeColor ?? const Color(0xFF1976D2),
                               borderRadius: BorderRadius.circular(4),
                             ),
                             child: Text(post.badge!,
-                                style: const TextStyle(
-                                    color: Colors.white, fontSize: 11)),
+                                style: const TextStyle(color: Colors.white, fontSize: 11)),
                           ),
                         ],
                       ],
                     ),
                     const SizedBox(height: 2),
                     Text('${post.role} • ${post.timeAgo}',
-                        style: TextStyle(
-                            color: Colors.grey[600], fontSize: 12)),
+                        style: TextStyle(color: Colors.grey[600], fontSize: 12)),
                   ],
                 ),
               ),
@@ -134,29 +153,78 @@ class _PostCardState extends State<PostCard> {
           ),
           const SizedBox(height: 12),
 
+          // ── Emotion ──────────────────────────────────────────────────────────
           if (post.emotion != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
               child: Text('${_emotionEmoji(post.emotion!)} Cảm thấy ${post.emotion}',
-                  style: const TextStyle(
-                      color: Color(0xFF1565C0), fontSize: 13)),
+                  style: const TextStyle(color: Color(0xFF1565C0), fontSize: 13)),
             ),
 
-          Text(post.title,
-              style: const TextStyle(
-                  fontWeight: FontWeight.bold, fontSize: 15)),
-          const SizedBox(height: 6),
+          // ── Content ──────────────────────────────────────────────────────────
           Text(post.content,
-              style: TextStyle(
-                  color: Colors.grey[800], fontSize: 14, height: 1.5)),
+              style: TextStyle(color: Colors.grey[800], fontSize: 14, height: 1.5)),
+
+          // ── Shared post preview ───────────────────────────────────────────────
+          if (post.sharedPost != null)
+            Container(
+              margin: const EdgeInsets.only(top: 10),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.grey[50],
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.grey[200]!),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      CircleAvatar(
+                        backgroundColor: Color(post.sharedPost!.avatarColorValue),
+                        radius: 14,
+                        child: Text(post.sharedPost!.authorInitials,
+                            style: const TextStyle(color: Colors.white, fontSize: 10)),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(post.sharedPost!.authorName,
+                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                            Text(post.sharedPost!.timeAgo,
+                                style: TextStyle(color: Colors.grey[500], fontSize: 11)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    post.sharedPost!.content,
+                    style: TextStyle(color: Colors.grey[700], fontSize: 13, height: 1.4),
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (post.sharedPost!.imagePath != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: _buildImage(post.sharedPost!.imagePath!),
+                      ),
+                    ),
+                ],
+              ),
+            ),
 
           if (post.taggedUsers.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(
                 'Cùng với ${post.taggedUsers.map((u) => '@$u').join(', ')}',
-                style: const TextStyle(
-                    color: Color(0xFF1565C0), fontSize: 13),
+                style: const TextStyle(color: Color(0xFF1565C0), fontSize: 13),
               ),
             ),
 
@@ -171,33 +239,26 @@ class _PostCardState extends State<PostCard> {
 
           const SizedBox(height: 12),
 
-          // Stats — bấm vào lượt thích để xem danh sách
+          // ── Stats ─────────────────────────────────────────────────────────────
           Row(
             children: [
               GestureDetector(
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => LikesScreen(totalLikes: _likes),
-                  ),
-                ),
+                onTap: () => Navigator.push(context, MaterialPageRoute(
+                  builder: (_) => LikesScreen(postId: widget.post.id ?? '', totalLikes: _likes),
+                )),
                 child: Row(
                   children: [
                     Icon(Icons.thumb_up, size: 16, color: Colors.blue[600]),
                     const SizedBox(width: 4),
                     Text('$_likes lượt thích',
-                        style: TextStyle(
-                            color: Colors.grey[600], fontSize: 13)),
+                        style: TextStyle(color: Colors.grey[600], fontSize: 13)),
                   ],
                 ),
               ),
               const Spacer(),
               GestureDetector(
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (_) => CommentScreen(post: post)),
-                ),
+                onTap: () => Navigator.push(context,
+                    MaterialPageRoute(builder: (_) => CommentScreen(post: post))),
                 child: Text(
                   '${post.comments} bình luận • ${post.shares} chia sẻ',
                   style: TextStyle(color: Colors.grey[600], fontSize: 13),
@@ -207,7 +268,7 @@ class _PostCardState extends State<PostCard> {
           ),
           const Divider(height: 20),
 
-          // Actions
+          // ── Actions ───────────────────────────────────────────────────────────
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
@@ -215,27 +276,20 @@ class _PostCardState extends State<PostCard> {
                 icon: _liked ? Icons.thumb_up : Icons.thumb_up_outlined,
                 label: _liked ? 'Đã thích' : 'Thích',
                 color: _liked ? Colors.blue : Colors.grey[700]!,
-                onTap: () => setState(() {
-                  _liked = !_liked;
-                  _likes += _liked ? 1 : -1;
-                }),
+                onTap: _toggleLike,
               ),
               _ActionButton(
                 icon: Icons.chat_bubble_outline,
                 label: 'Bình luận',
                 color: Colors.grey[700]!,
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (_) => CommentScreen(post: post)),
-                ),
+                onTap: () => Navigator.push(context,
+                    MaterialPageRoute(builder: (_) => CommentScreen(post: post))),
               ),
               _ActionButton(
                 icon: Icons.reply_outlined,
                 label: 'Chia sẻ',
                 color: Colors.grey[700]!,
-                onTap: () => showShareSheet(context, post,
-                    onShared: () => setState(() {})),
+                onTap: () => showShareSheet(context, post, onShared: () => setState(() {})),
               ),
             ],
           ),
@@ -245,28 +299,27 @@ class _PostCardState extends State<PostCard> {
   }
 
   Widget _buildImage(String path) {
-    if (path.startsWith('http')) {
-      return Image.network(path,
-          width: double.infinity,
-          fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) => const SizedBox.shrink());
-    }
-    return Image.file(File(path),
-        width: double.infinity, fit: BoxFit.cover);
+    // Ảnh từ server (URL tuyệt đối hoặc path /uploads/...)
+    final url = path.startsWith('http')
+        ? path
+        : '${ApiClient.baseUrl.replaceAll('/api', '')}$path';
+    return Image.network(
+      url,
+      width: double.infinity,
+      fit: BoxFit.cover,
+      errorBuilder: (_, __, ___) => Container(
+        height: 180,
+        color: Colors.grey[200],
+        child: const Icon(Icons.broken_image, size: 48, color: Colors.grey),
+      ),
+    );
   }
 
   String _emotionEmoji(String emotion) {
     const map = {
-      'Vui vẻ': '😄',
-      'Hạnh phúc': '😊',
-      'Tuyệt vời': '🤩',
-      'Biết ơn': '🙏',
-      'Tự hào': '😎',
-      'Bực mình': '😤',
-      'Mệt mỏi': '😩',
-      'Lo lắng': '😟',
-      'Buồn': '😢',
-      'Tức giận': '😡',
+      'Vui vẻ': '😄', 'Hạnh phúc': '😊', 'Tuyệt vời': '🤩',
+      'Biết ơn': '🙏', 'Tự hào': '😎', 'Bực mình': '😤',
+      'Mệt mỏi': '😩', 'Lo lắng': '😟', 'Buồn': '😢', 'Tức giận': '😡',
     };
     return map[emotion] ?? '😊';
   }
@@ -278,11 +331,7 @@ class _ActionButton extends StatelessWidget {
   final Color color;
   final VoidCallback onTap;
 
-  const _ActionButton(
-      {required this.icon,
-      required this.label,
-      required this.color,
-      required this.onTap});
+  const _ActionButton({required this.icon, required this.label, required this.color, required this.onTap});
 
   @override
   Widget build(BuildContext context) {

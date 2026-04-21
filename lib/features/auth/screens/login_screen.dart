@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'register_screen.dart';
 import '../../../core/widgets/main_screen.dart';
+import '../../../core/services/auth_service.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -19,21 +20,34 @@ class _LoginScreenState extends State<LoginScreen> {
 
   bool isObscure = true;
   bool isLoading = false;
+  String? _errorMessage;
 
   void handleLogin() async {
     if (!_formKey.currentState!.validate()) return;
-    setState(() => isLoading = true);
-    await Future.delayed(const Duration(seconds: 2));
-    if (!mounted) return;
-    setState(() => isLoading = false);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text("Đăng nhập thành công")),
-    );
-    if (!mounted) return;
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: (context) => const MainScreen()),
-    );
+    setState(() { isLoading = true; _errorMessage = null; });
+
+    try {
+      await AuthService.login(
+        emailController.text.trim(),
+        passwordController.text,
+      );
+      if (!mounted) return;
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (context) => const MainScreen()),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        isLoading = false;
+        final msg = e.toString();
+        if (msg.contains('backend') || msg.contains('kết nối') || msg.contains('Server')) {
+          _errorMessage = 'Không thể kết nối server. Hãy chắc chắn backend đang chạy (npm run dev).';
+        } else {
+          _errorMessage = 'Email hoặc mật khẩu không đúng';
+        }
+      });
+    }
   }
 
   @override
@@ -190,6 +204,24 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           ),
           const SizedBox(height: 12),
+          if (_errorMessage != null)
+            Container(
+              margin: const EdgeInsets.only(bottom: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              decoration: BoxDecoration(
+                color: Colors.red.shade50,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.red.shade200),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.error_outline, color: Colors.red.shade700, size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(_errorMessage!,
+                      style: TextStyle(color: Colors.red.shade700, fontSize: 13))),
+                ],
+              ),
+            ),
           SizedBox(
             width: double.infinity,
             height: 56,

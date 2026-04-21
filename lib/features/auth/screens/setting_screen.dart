@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'login_screen.dart';
 import 'user_management.dart';
+import 'profile_screen.dart';
+import 'change_password_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -39,12 +41,18 @@ class SettingsScreen extends StatelessWidget {
                 _buildSettingItem(
                   icon: Icons.person_outline,
                   title: "Thông tin cá nhân",
-                  onTap: () {},
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const ProfileScreen()),
+                  ),
                 ),
                 _buildSettingItem(
                   icon: Icons.history,
                   title: "Đổi mật khẩu",
-                  onTap: () {},
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const ChangePasswordScreen()),
+                  ),
                 ),
                 const SizedBox(height: 24),
                 _buildSectionTitle("QUẢN LÝ"),
@@ -82,7 +90,7 @@ class SettingsScreen extends StatelessWidget {
         children: [
           const CircleAvatar(
             radius: 35,
-            backgroundImage: NetworkImage("https://img.docbao.vn/images/uploads/2021/02/16/photo-1-1613475477506499108131.jpg"),
+            backgroundImage: NetworkImage("https://watermark.lovepik.com/photo/20211129/large/lovepik-mens-office-in-business-picture_501169469.jpg"),
           ),
           const SizedBox(width: 16),
           Column(

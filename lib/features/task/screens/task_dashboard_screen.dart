@@ -6,9 +6,47 @@ import 'package:group2_mobile/features/task/screens/notification_screen.dart';
 import 'package:group2_mobile/features/task/screens/create_task_screen.dart';
 import 'package:group2_mobile/features/task/screens/task_detail_screen.dart';
 import 'package:group2_mobile/features/task/screens/search_screen.dart';
+import '../../../core/services/task_service.dart';
 
-class TaskDashboardScreen extends StatelessWidget {
+class TaskDashboardScreen extends StatefulWidget {
   const TaskDashboardScreen({Key? key}) : super(key: key);
+  @override
+  State<TaskDashboardScreen> createState() => _TaskDashboardScreenState();
+}
+
+class _TaskDashboardScreenState extends State<TaskDashboardScreen> {
+  List<dynamic> _tasks = [];
+  Map<String, dynamic> _stats = {'total': 0, 'inProgress': 0, 'completed': 0, 'urgent': 0};
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      setState(() => _isLoading = true);
+      final res = await TaskService.getTasks();
+      setState(() {
+        _tasks = res['data'] as List? ?? [];
+        _stats = res['stats'] as Map<String, dynamic>? ?? _stats;
+        _isLoading = false;
+      });
+    } catch (_) {
+      setState(() => _isLoading = false);
+    }
+  }
+
+  Color _priorityColor(String p) {
+    switch (p) {
+      case 'Khẩn cấp': return Colors.red;
+      case 'Cao': return Colors.deepOrange;
+      case 'Trung bình': return Colors.orange;
+      default: return Colors.blue;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -20,406 +58,194 @@ class TaskDashboardScreen extends StatelessWidget {
         leading: Padding(
           padding: const EdgeInsets.all(8.0),
           child: Container(
-            decoration: BoxDecoration(
-              color: Colors.blue.shade50,
-              borderRadius: BorderRadius.circular(8),
-            ),
+            decoration: BoxDecoration(color: Colors.blue.shade50, borderRadius: BorderRadius.circular(8)),
             child: const Icon(Icons.star_border, color: Colors.blue),
           ),
         ),
         title: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'FourPoint Hotel',
-              style: TextStyle(
-                color: Colors.black,
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            Text(
-              'HỆ THỐNG QUẢN LÝ NỘI BỘ',
-              style: TextStyle(
-                color: Colors.grey,
-                fontSize: 11,
-                fontWeight: FontWeight.normal,
-              ),
-            ),
+            Text('FourPoint Hotel', style: TextStyle(color: Colors.black, fontSize: 18, fontWeight: FontWeight.bold)),
+            Text('HỆ THỐNG QUẢN LÝ NỘI BỘ', style: TextStyle(color: Colors.grey, fontSize: 11)),
           ],
         ),
         actions: [
           IconButton(
             icon: const Icon(Icons.notifications_outlined, color: Colors.black),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const NotificationScreen()),
-              );
-            },
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationScreen())),
           ),
           IconButton(
             icon: const Icon(Icons.search, color: Colors.black),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const SearchScreen()),
-              );
-            },
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SearchScreen())),
           ),
         ],
       ),
-      body: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.all(16.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Statistics Cards
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildStatCard(
-                      context: context,
-                      icon: Icons.description_outlined,
-                      iconColor: Colors.blue,
-                      iconBgColor: Colors.blue.shade50,
-                      label: 'Tổng công việc',
-                      value: '128',
-                      badge: 'HÔM NAY',
-                    ),
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : RefreshIndicator(
+              onRefresh: _load,
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                child: Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Stats
+                      Row(children: [
+                        Expanded(child: _buildStatCard(
+                          context: context,
+                          icon: Icons.description_outlined, iconColor: Colors.blue, iconBgColor: Colors.blue.shade50,
+                          label: 'Tổng công việc', value: '${_stats['total']}', badge: 'HÔM NAY',
+                        )),
+                        const SizedBox(width: 12),
+                        Expanded(child: GestureDetector(
+                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const InProgressScreen())),
+                          child: _buildStatCard(
+                            context: context,
+                            icon: Icons.refresh, iconColor: Colors.cyan, iconBgColor: Colors.cyan.shade50,
+                            label: 'Đang thực hiện', value: '${_stats['inProgress']}',
+                          ),
+                        )),
+                      ]),
+                      const SizedBox(height: 12),
+                      Row(children: [
+                        Expanded(child: GestureDetector(
+                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CompletedScreen())),
+                          child: _buildStatCard(
+                            context: context,
+                            icon: Icons.check_circle_outline, iconColor: Colors.green, iconBgColor: Colors.green.shade50,
+                            label: 'Hoàn thành', value: '${_stats['completed']}',
+                          ),
+                        )),
+                        const SizedBox(width: 12),
+                        Expanded(child: GestureDetector(
+                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const UrgentScreen())),
+                          child: _buildStatCard(
+                            context: context,
+                            icon: Icons.error_outline, iconColor: Colors.red, iconBgColor: Colors.red.shade50,
+                            label: 'Khẩn cấp', value: '${_stats['urgent']}',
+                          ),
+                        )),
+                      ]),
+                      const SizedBox(height: 24),
+                      const Text('DANH SÁCH CÔNG VIỆC',
+                          style: TextStyle(color: Colors.grey, fontSize: 13, fontWeight: FontWeight.w600, letterSpacing: 0.5)),
+                      const SizedBox(height: 16),
+                      if (_tasks.isEmpty)
+                        Center(
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 32),
+                            child: Column(children: [
+                              Icon(Icons.task_outlined, size: 56, color: Colors.grey[400]),
+                              const SizedBox(height: 12),
+                              Text('Chưa có công việc nào', style: TextStyle(color: Colors.grey[500])),
+                            ]),
+                          ),
+                        )
+                      else
+                        ..._tasks.map((t) => _buildTaskCard(t)).toList(),
+                    ],
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (context) => const InProgressScreen()),
-                        );
-                      },
-                      child: _buildStatCard(
-                        context: context,
-                        icon: Icons.refresh,
-                        iconColor: Colors.cyan,
-                        iconBgColor: Colors.cyan.shade50,
-                        label: 'Đang thực hiện',
-                        value: '4',
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (context) => const CompletedScreen()),
-                        );
-                      },
-                      child: _buildStatCard(
-                        context: context,
-                        icon: Icons.check_circle_outline,
-                        iconColor: Colors.green,
-                        iconBgColor: Colors.green.shade50,
-                        label: 'Hoàn thành',
-                        value: '79',
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (context) => const UrgentScreen()),
-                        );
-                      },
-                      child: _buildStatCard(
-                        context: context,
-                        icon: Icons.error_outline,
-                        iconColor: Colors.red,
-                        iconBgColor: Colors.red.shade50,
-                        label: 'Khẩn cấp',
-                        value: '7',
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 24),
-              // Task List Header
-              const Text(
-                'DANH SÁCH CÔNG VIỆC',
-                style: TextStyle(
-                  color: Colors.grey,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.5,
                 ),
               ),
-              const SizedBox(height: 16),
-              // Task Items
-              _buildTaskCard(
-                priority: 'CAO',
-                priorityColor: Colors.red,
-                title: 'Kiểm tra hệ thống điều hòa\nPhòng 402',
-                assignee: 'Lê Văn Nam',
-                time: 'Hôm nay, 14:00',
-                progress: 0.75,
-                avatarColor: Colors.blue,
-              ),
-              const SizedBox(height: 12),
-              _buildTaskCard(
-                priority: 'TRUNG BÌNH',
-                priorityColor: Colors.orange,
-                title: 'Dọn dẹp sảnh tiếc tầng 2',
-                assignee: 'Nguyễn Thị Hoa',
-                time: 'Ngày mai, 09:00',
-                progress: 0.3,
-                avatarColor: Colors.purple,
-              ),
-            ],
-          ),
-        ),
-      ),
+            ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (context) => const CreateTaskScreen()),
-          );
+        onPressed: () async {
+          await Navigator.push(context, MaterialPageRoute(builder: (_) => const CreateTaskScreen()));
+          _load();
         },
         backgroundColor: Colors.blue,
         child: const Icon(Icons.add, size: 32),
       ),
-      bottomNavigationBar: null,
     );
   }
 
-  Widget _buildStatCard({
-    required BuildContext context,
-    required IconData icon,
-    required Color iconColor,
-    required Color iconBgColor,
-    required String label,
-    required String value,
-    String? badge,
-  }) {
+  Widget _buildStatCard({required BuildContext context, required IconData icon, required Color iconColor,
+      required Color iconBgColor, required String label, required String value, String? badge}) {
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: iconBgColor,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(icon, color: iconColor, size: 24),
-              ),
-              if (badge != null)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: Colors.blue.shade50,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    badge,
-                    style: TextStyle(
-                      color: Colors.blue.shade700,
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-            ],
-          ),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16),
+          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 2))]),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          Container(padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(color: iconBgColor, borderRadius: BorderRadius.circular(10)),
+              child: Icon(icon, color: iconColor, size: 24)),
+          if (badge != null)
+            Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(color: Colors.blue.shade50, borderRadius: BorderRadius.circular(6)),
+                child: Text(badge, style: TextStyle(color: Colors.blue.shade700, fontSize: 10, fontWeight: FontWeight.bold))),
+        ]),
+        const SizedBox(height: 12),
+        Text(label, style: const TextStyle(color: Colors.grey, fontSize: 13)),
+        const SizedBox(height: 4),
+        Text(value, style: const TextStyle(color: Colors.black, fontSize: 32, fontWeight: FontWeight.bold)),
+      ]),
+    );
+  }
+
+  Widget _buildTaskCard(Map<String, dynamic> task) {
+    final assignee = task['assignee'] as Map<String, dynamic>? ?? {};
+    final assigneeName = assignee['name'] as String? ?? '';
+    final priority = task['priority'] as String? ?? 'Thấp';
+    final progress = ((task['progress'] as num?)?.toDouble() ?? 0) / 100;
+    final pColor = _priorityColor(priority);
+
+    return GestureDetector(
+      onTap: () => Navigator.push(context, MaterialPageRoute(
+        builder: (_) => TaskDetailScreen(
+          title: task['title'] ?? '',
+          priority: priority,
+          location: task['location'] ?? '',
+          department: task['department'] ?? '',
+          assignee: assigneeName,
+          startTime: task['deadline'] != null
+              ? _formatDate(task['deadline'] as String) : '',
+          description: task['description'] ?? '',
+        ),
+      )),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16),
+            boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 2))]),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(color: pColor.withOpacity(0.1), borderRadius: BorderRadius.circular(6)),
+              child: Text(priority, style: TextStyle(color: pColor, fontSize: 11, fontWeight: FontWeight.bold))),
           const SizedBox(height: 12),
-          Text(
-            label,
-            style: const TextStyle(
-              color: Colors.grey,
-              fontSize: 13,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            style: const TextStyle(
-              color: Colors.black,
-              fontSize: 32,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ],
+          Text(task['title'] ?? '', style: const TextStyle(color: Colors.black, fontSize: 16, fontWeight: FontWeight.w600, height: 1.4)),
+          const SizedBox(height: 12),
+          Row(children: [
+            CircleAvatar(radius: 16, backgroundColor: Colors.blue.withOpacity(0.2),
+                child: Text(assigneeName.isNotEmpty ? assigneeName[0] : '?',
+                    style: const TextStyle(color: Colors.blue, fontWeight: FontWeight.bold))),
+            const SizedBox(width: 8),
+            Expanded(child: Text(assigneeName, style: const TextStyle(color: Colors.black87, fontSize: 14, fontWeight: FontWeight.w500))),
+            Icon(Icons.access_time, size: 16, color: Colors.grey.shade400),
+            const SizedBox(width: 4),
+            Text(task['deadline'] != null ? _formatDate(task['deadline'] as String) : '',
+                style: TextStyle(color: Colors.grey.shade600, fontSize: 13)),
+          ]),
+          const SizedBox(height: 16),
+          Row(children: [
+            const Text('TIẾN ĐỘ', style: TextStyle(color: Colors.grey, fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 0.5)),
+            const Spacer(),
+            Text('${(progress * 100).toInt()}%', style: const TextStyle(color: Colors.grey, fontSize: 13, fontWeight: FontWeight.w600)),
+          ]),
+          const SizedBox(height: 8),
+          ClipRRect(borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(value: progress, backgroundColor: Colors.grey.shade200,
+                  valueColor: AlwaysStoppedAnimation<Color>(progress > 0.5 ? Colors.blue : Colors.cyan), minHeight: 6)),
+        ]),
       ),
     );
   }
 
-  Widget _buildTaskCard({
-    required String priority,
-    required Color priorityColor,
-    required String title,
-    required String assignee,
-    required String time,
-    required double progress,
-    required Color avatarColor,
-  }) {
-    return Builder(
-      builder: (context) => GestureDetector(
-        onTap: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => TaskDetailScreen(
-                title: title,
-                priority: priority,
-                location: 'FourPoint Hotel - Phòng 402',
-                department: 'Kỹ thuật',
-                assignee: assignee,
-                startTime: time,
-                description: 'Bồn cầu phòng 402 bị rò rỉ nước liên tục từ bể chứa. Nước tràn ra sàn gây trơn trượt. Cần kiểm tra van xả và bộ phận phao ngắt nước. Yêu cầu xử lý ngay để khách nhận phòng vào lúc 14:00.',
-              ),
-            ),
-          );
-        },
-        child: Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: priorityColor.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Text(
-              priority,
-              style: TextStyle(
-                color: priorityColor,
-                fontSize: 11,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            title,
-            style: const TextStyle(
-              color: Colors.black,
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              height: 1.4,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              CircleAvatar(
-                radius: 16,
-                backgroundColor: avatarColor.withOpacity(0.2),
-                child: Text(
-                  assignee[0],
-                  style: TextStyle(
-                    color: avatarColor,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                assignee,
-                style: const TextStyle(
-                  color: Colors.black87,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Icon(Icons.access_time, size: 16, color: Colors.grey.shade400),
-              const SizedBox(width: 4),
-              Text(
-                time,
-                style: TextStyle(
-                  color: Colors.grey.shade600,
-                  fontSize: 13,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              const Text(
-                'TIẾN ĐỘ',
-                style: TextStyle(
-                  color: Colors.grey,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.5,
-                ),
-              ),
-              const Spacer(),
-              Text(
-                '${(progress * 100).toInt()}%',
-                style: const TextStyle(
-                  color: Colors.grey,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: progress,
-              backgroundColor: Colors.grey.shade200,
-              valueColor: AlwaysStoppedAnimation<Color>(
-                progress > 0.5 ? Colors.blue : Colors.cyan,
-              ),
-              minHeight: 6,
-            ),
-          ),
-        ],
-      ),
-        ),
-      ),
-    );
+  String _formatDate(String iso) {
+    final dt = DateTime.tryParse(iso);
+    if (dt == null) return '';
+    return '${dt.day}/${dt.month}, ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
   }
 }

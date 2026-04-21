@@ -8,6 +8,7 @@ class CommentTile extends StatefulWidget {
   final VoidCallback? onReply;
   final VoidCallback? onDelete;
   final VoidCallback? onEdit;
+  final VoidCallback? onLike;
 
   const CommentTile({
     super.key,
@@ -16,6 +17,7 @@ class CommentTile extends StatefulWidget {
     this.onReply,
     this.onDelete,
     this.onEdit,
+    this.onLike,
   });
 
   @override
@@ -23,143 +25,34 @@ class CommentTile extends StatefulWidget {
 }
 
 class _CommentTileState extends State<CommentTile> {
-  late bool _liked;
-  late int _likes;
-
-  @override
-  void initState() {
-    super.initState();
-    _liked = widget.comment.liked;
-    _likes = widget.comment.likes;
-  }
-
-  void _showOptions() {
-    final isOwn = widget.comment.isOwner;
-    final isPostOwner = widget.comment.isPostOwner;
-
-    // Bình luận của mình: Sao chép, Chỉnh sửa, Xóa
-    // Bình luận người khác: Sao chép, Trả lời, Xóa (chỉ khi là chủ bài viết)
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
-      builder: (_) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Sao chép — luôn hiện
-            ListTile(
-              leading: const Icon(Icons.copy_outlined),
-              title: const Text('Sao chép'),
-              onTap: () {
-                Navigator.pop(context);
-                Clipboard.setData(
-                    ClipboardData(text: widget.comment.content));
-                _showToast(context, 'Sao chép thành công');
-              },
-            ),
-
-            // Trả lời — luôn hiện (cả bình luận của mình lẫn người khác)
-            ListTile(
-              leading: const Icon(Icons.reply_outlined),
-              title: const Text('Trả lời'),
-              onTap: () {
-                Navigator.pop(context);
-                widget.onReply?.call();
-              },
-            ),
-
-            // Chỉnh sửa — chỉ hiện với bình luận của mình
-            if (isOwn)
-              ListTile(
-                leading: const Icon(Icons.edit_outlined,
-                    color: Color(0xFF1565C0)),
-                title: const Text('Chỉnh sửa'),
-                onTap: () {
-                  Navigator.pop(context);
-                  widget.onEdit?.call();
-                },
-              ),
-
-            // Xóa — hiện với bình luận của mình HOẶC chủ bài viết xóa bình luận người khác
-            if (isOwn || (!isOwn && isPostOwner))
-              ListTile(
-                leading:
-                    const Icon(Icons.delete_outline, color: Colors.red),
-                title: const Text('Xóa',
-                    style: TextStyle(color: Colors.red)),
-                onTap: () {
-                  Navigator.pop(context);
-                  _confirmDelete();
-                },
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _confirmDelete() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (_) => AlertDialog(
-        shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        title: const Text('Xóa bình luận này?',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        actionsAlignment: MainAxisAlignment.spaceEvenly,
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Hủy',
-                style: TextStyle(color: Color(0xFF1565C0))),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Xóa',
-                style: TextStyle(color: Colors.red)),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true) {
-      widget.onDelete?.call();
-      if (mounted) _showToast(context, 'Xóa bình luận thành công');
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final c = widget.comment;
     return Padding(
-      padding: EdgeInsets.only(
-          left: widget.isReply ? 48 : 0, bottom: 4),
+      padding: EdgeInsets.only(left: widget.isReply ? 48 : 0, bottom: 8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Avatar
           CircleAvatar(
             backgroundColor: Color(c.avatarColorValue),
             radius: widget.isReply ? 16 : 20,
-            child: Text(
-              c.authorInitials,
-              style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: widget.isReply ? 10 : 12),
-            ),
+            child: Text(c.authorInitials,
+                style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: widget.isReply ? 10 : 12)),
           ),
           const SizedBox(width: 8),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // Bubble
                 GestureDetector(
                   onLongPress: _showOptions,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     decoration: BoxDecoration(
                       color: Colors.grey[100],
                       borderRadius: BorderRadius.circular(12),
@@ -171,46 +64,42 @@ class _CommentTileState extends State<CommentTile> {
                           children: [
                             Text(c.authorName,
                                 style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 13)),
+                                    fontWeight: FontWeight.bold, fontSize: 13)),
                             const Spacer(),
-                            Text(c.timeAgo,
-                                style: TextStyle(
-                                    color: Colors.grey[500],
-                                    fontSize: 11)),
+                            // Thời gian thực
+                            _TimeAgoText(createdAt: c.createdAt, fallback: c.timeAgo),
                           ],
                         ),
                         const SizedBox(height: 4),
-                        Text(c.content,
-                            style: const TextStyle(fontSize: 14)),
+                        Text(c.content, style: const TextStyle(fontSize: 14, height: 1.4)),
                       ],
                     ),
                   ),
                 ),
                 const SizedBox(height: 4),
+
+                // Actions dưới bubble
                 Row(
                   children: [
+                    // Like
                     GestureDetector(
-                      onTap: () => setState(() {
-                        _liked = !_liked;
-                        _likes += _liked ? 1 : -1;
-                      }),
+                      onTap: () {
+                        widget.onLike?.call();
+                        setState(() {});
+                      },
                       child: Text(
-                        _liked ? 'Đã thích' : 'Thích',
+                        c.liked ? 'Đã thích' : 'Thích',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: _liked
-                              ? const Color(0xFF1565C0)
-                              : Colors.grey[600],
+                          color: c.liked ? const Color(0xFF1565C0) : Colors.grey[600],
                         ),
                       ),
                     ),
-                    if (_likes > 0) ...[
+                    if (c.likes > 0) ...[
                       const SizedBox(width: 4),
                       Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 2),
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                         decoration: BoxDecoration(
                           color: const Color(0xFF1565C0),
                           borderRadius: BorderRadius.circular(10),
@@ -218,27 +107,23 @@ class _CommentTileState extends State<CommentTile> {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.thumb_up,
-                                size: 10, color: Colors.white),
+                            const Icon(Icons.thumb_up, size: 10, color: Colors.white),
                             const SizedBox(width: 2),
-                            Text('$_likes',
-                                style: const TextStyle(
-                                    color: Colors.white, fontSize: 10)),
+                            Text('${c.likes}',
+                                style: const TextStyle(color: Colors.white, fontSize: 10)),
                           ],
                         ),
                       ),
                     ],
                     const SizedBox(width: 12),
-                    // Trả lời — hiện với tất cả bình luận (kể cả reply)
+                    // Reply
                     GestureDetector(
                       onTap: widget.onReply,
-                      child: Text(
-                        'Trả lời',
-                        style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.grey[600]),
-                      ),
+                      child: Text('Trả lời',
+                          style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.grey[600])),
                     ),
                   ],
                 ),
@@ -249,54 +134,119 @@ class _CommentTileState extends State<CommentTile> {
       ),
     );
   }
+
+  void _showOptions() {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      builder: (_) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.copy_outlined),
+              title: const Text('Sao chép'),
+              onTap: () {
+                Navigator.pop(context);
+                Clipboard.setData(ClipboardData(text: widget.comment.content));
+                _showToast(context, 'Đã sao chép');
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.reply_outlined),
+              title: const Text('Trả lời'),
+              onTap: () { Navigator.pop(context); widget.onReply?.call(); },
+            ),
+            if (widget.comment.isOwner)
+              ListTile(
+                leading: const Icon(Icons.edit_outlined, color: Color(0xFF1565C0)),
+                title: const Text('Chỉnh sửa'),
+                onTap: () { Navigator.pop(context); widget.onEdit?.call(); },
+              ),
+            if (widget.comment.isOwner || widget.comment.isPostOwner)
+              ListTile(
+                leading: const Icon(Icons.delete_outline, color: Colors.red),
+                title: const Text('Xóa', style: TextStyle(color: Colors.red)),
+                onTap: () { Navigator.pop(context); _confirmDelete(); },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmDelete() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        title: const Text('Xóa bình luận này?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false),
+              child: const Text('Hủy', style: TextStyle(color: Color(0xFF1565C0)))),
+          TextButton(onPressed: () => Navigator.pop(context, true),
+              child: const Text('Xóa', style: TextStyle(color: Colors.red))),
+        ],
+      ),
+    );
+    if (confirmed == true) widget.onDelete?.call();
+  }
+}
+
+// Widget hiển thị thời gian thực (tự cập nhật mỗi phút)
+class _TimeAgoText extends StatefulWidget {
+  final String? createdAt;
+  final String fallback;
+  const _TimeAgoText({this.createdAt, required this.fallback});
+
+  @override
+  State<_TimeAgoText> createState() => _TimeAgoTextState();
+}
+
+class _TimeAgoTextState extends State<_TimeAgoText> {
+  late String _text;
+
+  @override
+  void initState() {
+    super.initState();
+    _text = _compute();
+    // Cập nhật mỗi 30 giây
+    Future.delayed(const Duration(seconds: 30), _refresh);
+  }
+
+  void _refresh() {
+    if (!mounted) return;
+    setState(() => _text = _compute());
+    Future.delayed(const Duration(seconds: 30), _refresh);
+  }
+
+  String _compute() {
+    if (widget.createdAt == null) return widget.fallback;
+    final dt = DateTime.tryParse(widget.createdAt!);
+    if (dt == null) return widget.fallback;
+    final diff = DateTime.now().difference(dt);
+    if (diff.inSeconds < 60) return 'Vừa xong';
+    if (diff.inMinutes < 60) return '${diff.inMinutes} phút trước';
+    if (diff.inHours < 24) return '${diff.inHours} giờ trước';
+    if (diff.inDays == 1) return 'Hôm qua';
+    return '${diff.inDays} ngày trước';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(_text, style: TextStyle(color: Colors.grey[500], fontSize: 11));
+  }
 }
 
 void _showToast(BuildContext context, String message) {
-  final overlay = Overlay.of(context);
-  final entry = OverlayEntry(
-    builder: (_) => Positioned(
-      bottom: 80,
-      left: 24,
-      right: 24,
-      child: Center(
-        child: Material(
-          color: Colors.transparent,
-          child: Container(
-            padding:
-                const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(30),
-              boxShadow: [
-                BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.12),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4))
-              ],
-              border: Border.all(color: const Color(0xFFB9F6CA)),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const CircleAvatar(
-                  backgroundColor: Color(0xFF66BB6A),
-                  radius: 12,
-                  child:
-                      Icon(Icons.check, color: Colors.white, size: 14),
-                ),
-                const SizedBox(width: 10),
-                Text(message,
-                    style: const TextStyle(
-                        fontSize: 14, fontWeight: FontWeight.w500)),
-                const SizedBox(width: 10),
-                const Icon(Icons.close, size: 16, color: Colors.grey),
-              ],
-            ),
-          ),
-        ),
-      ),
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(message),
+      duration: const Duration(seconds: 2),
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
     ),
   );
-  overlay.insert(entry);
-  Future.delayed(const Duration(seconds: 2), entry.remove);
 }

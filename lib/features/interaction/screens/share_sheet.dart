@@ -73,7 +73,7 @@ class _ShareSheet extends StatelessWidget {
                   builder: (_) => CreatePostScreen(sharedPost: post),
                 ),
               ).then((result) {
-                if (result != null) {
+                if (result == true) {
                   onShared?.call();
                   if (context.mounted) _showToast(context, 'Đã chia sẻ lên bảng tin');
                 }
@@ -347,7 +347,9 @@ class _SendMessageSheetState extends State<_SendMessageSheet> {
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        widget.post.title,
+                        widget.post.content.length > 60
+                            ? '${widget.post.content.substring(0, 60)}...'
+                            : widget.post.content,
                         style: const TextStyle(
                             fontWeight: FontWeight.w600, fontSize: 13),
                         maxLines: 1,

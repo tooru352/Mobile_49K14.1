@@ -1,9 +1,13 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:file_picker/file_picker.dart';
 import '../models/post_model.dart';
 import '../widgets/audience_picker.dart';
 import '../widgets/emotion_picker.dart';
+import '../../../core/services/user_service.dart';
+import '../../../core/services/post_service.dart';
+import '../../../core/services/api_client.dart';
+import '../../../core/services/upload_service.dart';
 
 class CreatePostScreen extends StatefulWidget {
   final PostData? editPost;
@@ -24,23 +28,17 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   final List<String> _taggedUsers = [];
   bool get _isEdit => widget.editPost != null;
 
-  // Danh sách user mẫu để tag
-  final List<String> _allUsers = [
-    'Nguyễn Thị Lan',
-    'Phạm Văn Tú',
-    'Lê Thị Mai',
-    'Trần Văn Nam',
-    'Hoàng Thị Hoa',
-  ];
+  // Danh sách user từ API
+  List<Map<String, dynamic>> _allUsers = [];
 
   @override
   void initState() {
     super.initState();
     final post = widget.editPost;
     _contentController = TextEditingController(
-      text: post != null ? '${post.title}\n${post.content}' : '',
+      text: post != null ? post.content : '',
     );
-    _audience = post?.audience ?? 'Toàn khách sạn';
+    _audience = post?.audience ?? 'toan_khach_san';
     _existingImagePath = post?.imagePath;
     if (post?.emotion != null) {
       _emotion = kEmotions.firstWhere(
@@ -49,6 +47,16 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       );
     }
     if (post != null) _taggedUsers.addAll(post.taggedUsers);
+    _loadUsers();
+  }
+
+  Future<void> _loadUsers() async {
+    try {
+      final data = await UserService.getUsers();
+      setState(() {
+        _allUsers = data.map((u) => u as Map<String, dynamic>).toList();
+      });
+    } catch (_) {}
   }
 
   @override
@@ -58,13 +66,37 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   }
 
   Future<void> _pickImage() async {
-    final picker = ImagePicker();
-    final picked = await picker.pickImage(source: ImageSource.gallery);
-    if (picked != null) {
-      setState(() {
-        _pickedImage = File(picked.path);
-        _existingImagePath = null;
-      });
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.any,
+        allowMultiple: false,
+      );
+      if (result != null && result.files.isNotEmpty) {
+        final path = result.files.single.path;
+        if (path != null) {
+          // Kiểm tra extension là ảnh
+          final ext = path.split('.').last.toLowerCase();
+          if (['jpg', 'jpeg', 'png', 'gif', 'webp'].contains(ext)) {
+            setState(() {
+              _pickedImage = File(path);
+              _existingImagePath = null;
+            });
+          } else {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Vui lòng chọn file ảnh (jpg, png, gif)')),
+              );
+            }
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('FilePicker error: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Lỗi chọn ảnh: $e'), backgroundColor: Colors.red),
+        );
+      }
     }
   }
 
@@ -86,18 +118,17 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                       fontWeight: FontWeight.bold, fontSize: 16)),
               const SizedBox(height: 12),
               ..._allUsers.map((user) {
-                final tagged = _taggedUsers.contains(user);
+                final name = user['name'] as String? ?? '';
+                final tagged = _taggedUsers.contains(name);
                 return CheckboxListTile(
                   value: tagged,
-                  title: Text(user),
+                  title: Text(name),
+                  subtitle: Text(user['jobTitle'] as String? ?? '', style: TextStyle(fontSize: 12, color: Colors.grey[500])),
                   activeColor: const Color(0xFF1565C0),
                   onChanged: (val) {
                     setModalState(() {
-                      if (val == true) {
-                        _taggedUsers.add(user);
-                      } else {
-                        _taggedUsers.remove(user);
-                      }
+                      if (val == true) { _taggedUsers.add(name); }
+                      else { _taggedUsers.remove(name); }
                     });
                     setState(() {});
                   },
@@ -121,48 +152,80 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     }
 
     if (_isEdit) {
-      // Hiện dialog xác nhận chỉnh sửa
       final confirmed = await _showConfirmDialog(
         icon: Icons.warning_amber_rounded,
         iconBgColor: const Color(0xFFFFF9C4),
         iconColor: const Color(0xFFF9A825),
         title: 'Xác nhận chỉnh sửa?',
-        message:
-            'Bạn có chắc chắn muốn chỉnh sửa bài viết này không? Hành động này không thể hoàn tác.',
+        message: 'Bạn có chắc chắn muốn chỉnh sửa bài viết này không?',
         confirmLabel: 'Lưu',
         confirmColor: const Color(0xFF43A047),
       );
       if (!confirmed) return;
     }
 
-    // Tách title / content từ text
-    final lines = text.split('\n');
-    final title = lines.first;
-    final content = lines.length > 1 ? lines.skip(1).join('\n') : '';
+    try {
+      final token = await ApiClient.getToken();
+      if (token == null) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Vui lòng đăng nhập lại'), backgroundColor: Colors.orange),
+        );
+        return;
+      }
 
-    final result = PostData(
-      id: widget.editPost?.id ??
-          DateTime.now().millisecondsSinceEpoch.toString(),
-      authorName: 'Nguyễn Văn Minh',
-      authorInitials: 'NM',
-      avatarColorValue: 0xFF1565C0,
-      badge: 'Toàn khách sạn',
-      badgeColorValue: 0xFF1976D2,
-      role: 'Lễ tân',
-      timeAgo: 'Vừa xong',
-      title: title,
-      content: content,
-      likes: widget.editPost?.likes ?? 0,
-      comments: widget.editPost?.comments ?? 0,
-      shares: widget.editPost?.shares ?? 0,
-      imagePath: _pickedImage?.path ?? _existingImagePath,
-      emotion: _emotion?.label,
-      audience: _audience,
-      taggedUsers: List.from(_taggedUsers),
-    );
+      if (_isEdit && widget.editPost?.id != null) {
+        await PostService.updatePost(widget.editPost!.id!, {
+          'content': text,
+          'emotion': _emotion?.label,
+          'audience': _audience,
+          'taggedUsers': _taggedUsers,
+        });
+      } else {
+        // Upload ảnh nếu có
+        String? uploadedImageUrl;
+        if (_pickedImage != null) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Row(children: [
+                  SizedBox(width: 20, height: 20,
+                      child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2)),
+                  SizedBox(width: 12),
+                  Text('Đang tải ảnh lên...'),
+                ]),
+                duration: Duration(seconds: 10),
+              ),
+            );
+          }
+          uploadedImageUrl = await UploadService.uploadImage(_pickedImage!);
+          if (mounted) ScaffoldMessenger.of(context).clearSnackBars();
+          debugPrint('UPLOAD RESULT: $uploadedImageUrl');
+          if (uploadedImageUrl == null && mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Không thể tải ảnh, đăng bài không có ảnh'),
+                  backgroundColor: Colors.orange),
+            );
+          }
+        }
 
-    if (!mounted) return;
-    Navigator.pop(context, result);
+        await PostService.createPost(
+          content: text,
+          emotion: _emotion?.label,
+          audience: _audience,
+          taggedUsers: _taggedUsers,
+          imagePath: uploadedImageUrl,
+          sharedFrom: widget.sharedPost?.id,
+        );
+      }
+      if (!mounted) return;
+      Navigator.pop(context, true);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Lỗi: $e'), backgroundColor: Colors.red),
+      );
+    }
   }
 
   Future<bool> _showConfirmDialog({
@@ -369,9 +432,8 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                     decoration: InputDecoration(
                       hintText: _isEdit
                           ? 'Chỉnh sửa nội dung...'
-                          : 'Bạn đang nghĩ gì, Minh?',
-                      hintStyle: TextStyle(
-                          color: Colors.grey[400], fontSize: 16),
+                          : 'Bạn đang nghĩ gì?',
+                      hintStyle: TextStyle(color: Colors.grey[400], fontSize: 16),
                       border: InputBorder.none,
                     ),
                     style: const TextStyle(fontSize: 15, height: 1.5),
@@ -404,8 +466,11 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                             ],
                           ),
                           const SizedBox(height: 6),
-                          Text(widget.sharedPost!.title,
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                          Text(
+                            widget.sharedPost!.content.length > 80
+                                ? '${widget.sharedPost!.content.substring(0, 80)}...'
+                                : widget.sharedPost!.content,
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                           const SizedBox(height: 4),
                           Text(
                             '${widget.sharedPost!.content.substring(0, widget.sharedPost!.content.length.clamp(0, 80))}...',
@@ -479,40 +544,6 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Toolbar row
-          Padding(
-            padding:
-                const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            child: Row(
-              children: [
-                Text('Thêm vào bài viết',
-                    style: TextStyle(
-                        color: Colors.grey[500], fontSize: 14)),
-                const Spacer(),
-                _ToolbarIcon(
-                  icon: Icons.image,
-                  color: const Color(0xFF43A047),
-                  onTap: _pickImage,
-                ),
-                const SizedBox(width: 8),
-                _ToolbarIcon(
-                  icon: Icons.emoji_emotions_outlined,
-                  color: const Color(0xFFFFA000),
-                  onTap: () async {
-                    final e = await showEmotionPicker(context);
-                    if (e != null) setState(() => _emotion = e);
-                  },
-                ),
-                const SizedBox(width: 8),
-                _ToolbarIcon(
-                  icon: Icons.more_horiz,
-                  color: Colors.grey,
-                  onTap: _showTagUserDialog,
-                ),
-              ],
-            ),
-          ),
-          // Quick action buttons
           const Divider(height: 1),
           ListTile(
             leading: Container(

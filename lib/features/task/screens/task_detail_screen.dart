@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-class TaskDetailScreen extends StatelessWidget {
+class TaskDetailScreen extends StatefulWidget {
   final String title;
   final String priority;
   final String location;
@@ -21,6 +21,20 @@ class TaskDetailScreen extends StatelessWidget {
   }) : super(key: key);
 
   @override
+  State<TaskDetailScreen> createState() => _TaskDetailScreenState();
+}
+
+class _TaskDetailScreenState extends State<TaskDetailScreen> {
+  double _progress = 0.75;
+
+  String get _progressLabel {
+    if (_progress == 0) return 'Chưa bắt đầu';
+    if (_progress < 0.5) return 'Đang thực hiện';
+    if (_progress < 1.0) return 'Gần hoàn thành';
+    return 'Hoàn thành';
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF5F5F5),
@@ -33,11 +47,7 @@ class TaskDetailScreen extends StatelessWidget {
         ),
         title: const Text(
           'Chi tiết công việc',
-          style: TextStyle(
-            color: Colors.black,
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-          ),
+          style: TextStyle(color: Colors.black, fontSize: 18, fontWeight: FontWeight.bold),
         ),
         centerTitle: true,
       ),
@@ -88,13 +98,13 @@ class TaskDetailScreen extends StatelessWidget {
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                                   decoration: BoxDecoration(
-                                    color: _getPriorityColor(priority).withOpacity(0.1),
+                                    color: _getPriorityColor(widget.priority).withOpacity(0.1),
                                     borderRadius: BorderRadius.circular(6),
                                   ),
                                   child: Text(
-                                    priority,
+                                    widget.priority,
                                     style: TextStyle(
-                                      color: _getPriorityColor(priority),
+                                      color: _getPriorityColor(widget.priority),
                                       fontSize: 11,
                                       fontWeight: FontWeight.bold,
                                     ),
@@ -120,7 +130,7 @@ class TaskDetailScreen extends StatelessWidget {
                             ),
                             const SizedBox(height: 12),
                             Text(
-                              title,
+                              widget.title,
                               style: const TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.bold,
@@ -135,7 +145,7 @@ class TaskDetailScreen extends StatelessWidget {
                                 const SizedBox(width: 4),
                                 Expanded(
                                   child: Text(
-                                    location,
+                                    widget.location,
                                     style: TextStyle(
                                       fontSize: 14,
                                       color: Colors.grey.shade600,
@@ -186,19 +196,85 @@ class TaskDetailScreen extends StatelessWidget {
                   _buildInfoRow(
                     icon: Icons.business_center_outlined,
                     label: 'Bộ phận',
-                    value: department,
+                    value: widget.department,
                   ),
                   const SizedBox(height: 16),
                   _buildInfoRow(
                     icon: Icons.person_outline,
                     label: 'Người thực hiện',
-                    value: assignee,
+                    value: widget.assignee,
                   ),
                   const SizedBox(height: 16),
                   _buildInfoRow(
                     icon: Icons.access_time,
                     label: 'Thời gian bắt đầu',
-                    value: startTime,
+                    value: widget.startTime,
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 24),
+
+            // Tiến độ công việc
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Text(
+                'TIẾN ĐỘ CÔNG VIỆC',
+                style: TextStyle(
+                  color: Colors.grey.shade600,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.5,
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              margin: const EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.05),
+                    blurRadius: 10,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('Mức độ hoàn thành',
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+                      Text(
+                        '${(_progress * 100).toInt()}%',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.grey.shade600,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: LinearProgressIndicator(
+                      value: _progress,
+                      backgroundColor: Colors.grey.shade200,
+                      valueColor: const AlwaysStoppedAnimation<Color>(Colors.blue),
+                      minHeight: 8,
+                    ),
+                  ),
+                  Text(
+                    _progressLabel,
+                    style: TextStyle(fontSize: 13, color: Colors.grey.shade500),
                   ),
                 ],
               ),
@@ -235,7 +311,7 @@ class TaskDetailScreen extends StatelessWidget {
                 ],
               ),
               child: Text(
-                description,
+                widget.description,
                 style: TextStyle(
                   fontSize: 15,
                   color: Colors.grey.shade700,
@@ -318,7 +394,7 @@ class TaskDetailScreen extends StatelessWidget {
   }
 
   Color _getPriorityColor(String priority) {
-    switch (priority.toUpperCase()) {
+    switch (widget.priority.toUpperCase()) {
       case 'KHẨN CẤP':
         return Colors.red;
       case 'CAO':
@@ -460,4 +536,30 @@ class TaskDetailScreen extends StatelessWidget {
       },
     );
   }
+}
+
+class _DashedLinePainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = Colors.grey.shade400
+      ..strokeWidth = 1.5
+      ..style = PaintingStyle.stroke;
+
+    const dashWidth = 4.0;
+    const dashSpace = 4.0;
+    double startX = 0;
+
+    while (startX < size.width) {
+      canvas.drawLine(
+        Offset(startX, 0),
+        Offset(startX + dashWidth, 0),
+        paint,
+      );
+      startX += dashWidth + dashSpace;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

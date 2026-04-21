@@ -4,70 +4,82 @@ import 'chat_detail_screen.dart';
 import '../widgets/new_message_sheet.dart';
 import '../screens/chat_search_screen.dart';
 import '../../../core/constants/app_constants.dart';
+import '../../../core/services/chat_service.dart';
+import '../../../core/services/user_service.dart';
 
 class ChatListScreen extends StatefulWidget {
   const ChatListScreen({super.key});
-
   @override
   State<ChatListScreen> createState() => _ChatListScreenState();
 }
 
 class _ChatListScreenState extends State<ChatListScreen> {
-  final List<_ActiveUser> _activeUsers = const [
-    _ActiveUser('Linh Chi', true, AppAvatars.linhChi),
-    _ActiveUser('Anh Tuấn', true, AppAvatars.anhTuan),
-    _ActiveUser('Hoàng Yến', true, AppAvatars.hoangYen),
-    _ActiveUser('Sơn Tùng', true, AppAvatars.sonTung),
-    _ActiveUser('Bảo Ngọc', true, AppAvatars.baoNgoc),
-  ];
+  List<_ActiveUser> _activeUsers = [];
+  List<ConversationModel> _conversations = [];
+  bool _isLoading = true;
 
-  final List<ConversationModel> _conversations = const [
-    ConversationModel(
-      id: '1',
-      name: 'Mai Phương- Lễ tân',
-      avatarUrl: AppAvatars.maiPhuong,
-      lastMessage: 'Khách phòng 402 cần thêm khăn tắm ạ.',
-      time: '10:45',
-      isOnline: true,
-      hasUnread: true,
-    ),
-    ConversationModel(
-      id: '2',
-      name: 'Anh Tuấn - Quản lý sảnh',
-      avatarUrl: AppAvatars.anhTuan,
-      lastMessage: 'Báo cáo ca trực sáng đã được gửi vào email.',
-      time: '09:12',
-      isOnline: false,
-      hasUnread: false,
-    ),
-    ConversationModel(
-      id: '3',
-      name: 'Hoàng Yến - CSKH',
-      avatarUrl: AppAvatars.hoangYen,
-      lastMessage: 'Yêu cầu hoàn tiền đã xử lý xong.',
-      time: 'Hôm qua',
-      isOnline: true,
-      hasUnread: true,
-    ),
-    ConversationModel(
-      id: '4',
-      name: 'Nhóm Buồng Phòng',
-      lastMessage: 'Sơn Tùng: Tầng 5 đã dọn xong 12/15 phòng.',
-      time: 'Hôm qua',
-      isOnline: false,
-      hasUnread: false,
-      isGroup: true,
-    ),
-    ConversationModel(
-      id: '5',
-      name: 'Bảo Ngọc - Kế toán',
-      avatarUrl: AppAvatars.baoNgoc,
-      lastMessage: 'Dạ vâng, em sẽ kiểm tra lại bảng lương.',
-      time: '2 ngày trước',
-      isOnline: false,
-      hasUnread: false,
-    ),
-  ];
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      setState(() => _isLoading = true);
+      final results = await Future.wait([
+        ChatService.getConversations(),
+        UserService.getUsers(isOnline: true),
+      ]);
+      final convData = results[0] as List;
+      final usersData = results[1] as List;
+
+      setState(() {
+        _activeUsers = usersData.map((u) {
+          final m = u as Map<String, dynamic>;
+          return _ActiveUser(m['name'] as String? ?? '', true, m['avatarUrl'] as String? ?? '');
+        }).toList();
+
+        _conversations = convData.map((c) {
+          final m = c as Map<String, dynamic>;
+          final participants = m['participants'] as List? ?? [];
+          final isGroup = m['isGroup'] as bool? ?? false;
+          final lastMsg = m['lastMessage'] as Map<String, dynamic>?;
+          final lastMsgContent = lastMsg?['content'] as String? ?? '';
+          final updatedAt = m['updatedAt'] as String? ?? '';
+          final dt = DateTime.tryParse(updatedAt);
+          String timeStr = '';
+          if (dt != null) {
+            final diff = DateTime.now().difference(dt);
+            if (diff.inMinutes < 60) timeStr = '${diff.inMinutes}p';
+            else if (diff.inHours < 24) timeStr = '${dt.hour}:${dt.minute.toString().padLeft(2,'0')}';
+            else timeStr = 'Hôm qua';
+          }
+          String name = m['groupName'] as String? ?? '';
+          String? avatarUrl;
+          if (!isGroup && participants.isNotEmpty) {
+            final other = participants.first as Map<String, dynamic>;
+            name = other['name'] as String? ?? '';
+            avatarUrl = other['avatarUrl'] as String?;
+          }
+          final unread = (m['unreadCounts'] as Map?)?.isNotEmpty ?? false;
+          return ConversationModel(
+            id: m['_id'] as String? ?? '',
+            name: name,
+            avatarUrl: avatarUrl,
+            lastMessage: lastMsgContent,
+            time: timeStr,
+            isOnline: false,
+            hasUnread: unread,
+            isGroup: isGroup,
+          );
+        }).toList();
+        _isLoading = false;
+      });
+    } catch (_) {
+      setState(() => _isLoading = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -79,15 +91,21 @@ class _ChatListScreenState extends State<ChatListScreen> {
             _buildHeader(context),
             _buildSearchBar(context),
             Expanded(
-              child: SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildActiveSection(),
-                    _buildRecentSection(),
-                  ],
-                ),
-              ),
+              child: _isLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : RefreshIndicator(
+                      onRefresh: _load,
+                      child: SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _buildActiveSection(),
+                            _buildRecentSection(),
+                          ],
+                        ),
+                      ),
+                    ),
             ),
           ],
         ),

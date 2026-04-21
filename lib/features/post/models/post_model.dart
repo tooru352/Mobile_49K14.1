@@ -7,7 +7,6 @@ class PostData {
   final int? badgeColorValue;
   final String role;
   final String timeAgo;
-  final String title;
   final String content;
   final int likes;
   final int comments;
@@ -16,6 +15,7 @@ class PostData {
   final List<String> taggedUsers;
   final String? imagePath;
   final String? audience;
+  final PostData? sharedPost; // bài gốc khi chia sẻ
 
   const PostData({
     this.id,
@@ -26,7 +26,6 @@ class PostData {
     this.badgeColorValue,
     required this.role,
     required this.timeAgo,
-    required this.title,
     required this.content,
     this.likes = 0,
     this.comments = 0,
@@ -35,5 +34,6 @@ class PostData {
     this.taggedUsers = const [],
     this.imagePath,
     this.audience,
+    this.sharedPost,
   });
 }

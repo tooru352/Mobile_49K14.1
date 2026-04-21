@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'user_detail.dart';
+import '../../../core/services/user_service.dart';
 
 class DirectoryScreen extends StatefulWidget {
   const DirectoryScreen({super.key});
-
   @override
   State<DirectoryScreen> createState() => _DirectoryScreenState();
 }
@@ -11,223 +11,155 @@ class DirectoryScreen extends StatefulWidget {
 class _DirectoryScreenState extends State<DirectoryScreen> {
   final Color primaryColor = const Color(0xFF192580);
   final Color backgroundColor = const Color(0xFFF6F6F8);
-  final Color cardColor = Colors.white;
+
+  String _selectedFilter = 'Tất cả';
+  String _searchQuery = '';
+  List<dynamic> _employees = [];
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      setState(() => _isLoading = true);
+      final data = await UserService.getUsers(
+        department: (_selectedFilter != 'Tất cả' && _selectedFilter != 'Offline') ? _selectedFilter : null,
+        isOnline: _selectedFilter == 'Offline' ? false : null,
+        search: _searchQuery.isNotEmpty ? _searchQuery : null,
+      );
+      setState(() { _employees = data; _isLoading = false; });
+    } catch (_) {
+      setState(() => _isLoading = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: backgroundColor,
-      floatingActionButton: Padding(
-        padding: const EdgeInsets.only(bottom: 60),
-        child: FloatingActionButton(
-          onPressed: () {},
-          backgroundColor: primaryColor,
-          shape: const CircleBorder(),
-          child: const Icon(Icons.add, color: Colors.white, size: 30),
-        ),
+      appBar: AppBar(
+        backgroundColor: Colors.white, elevation: 0,
+        leading: IconButton(icon: Icon(Icons.arrow_back, color: primaryColor), onPressed: () => Navigator.pop(context)),
+        title: Row(children: [
+          Container(width: 32, height: 32,
+              decoration: BoxDecoration(color: primaryColor, borderRadius: BorderRadius.circular(8)),
+              alignment: Alignment.center,
+              child: const Text('FP', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12))),
+          const SizedBox(width: 8),
+          Text('FourPoint Hotel', style: TextStyle(color: primaryColor, fontWeight: FontWeight.bold, fontSize: 16)),
+        ]),
       ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
-      bottomNavigationBar: _buildBottomNav(),
-      body: SafeArea(
-        child: Column(
-          children: [
-            _buildHeader(),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                children: [
-                  _buildEmployeeCard("Alex Rivera", "Senior Software Engineer", true, "1"),
-                  _buildEmployeeCard("Sarah Jenkins", "Director of Marketing", true, "2"),
-                  _buildEmployeeCard("Marcus Thorne", "Backend Architect", false, "3"),
-                  _buildEmployeeCard("Elena Rodriguez", "Head of Product", true, "4"),
-                  _buildEmployeeCard("Jordan Smith", "QA Engineer", false, "5"),
-                  _buildEmployeeCard("Chloe Kim", "UI Designer", true, "6"),
-                  const SizedBox(height: 100),
-                ],
+      floatingActionButton: FloatingActionButton(
+        onPressed: () {},
+        backgroundColor: primaryColor,
+        shape: const CircleBorder(),
+        child: const Icon(Icons.add, color: Colors.white, size: 28),
+      ),
+      body: Column(children: [
+        Container(
+          color: Colors.white,
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: Column(children: [
+            TextField(
+              onChanged: (v) { setState(() => _searchQuery = v); _load(); },
+              decoration: InputDecoration(
+                hintText: 'Tìm nhân viên, vai trò...',
+                prefixIcon: Icon(Icons.search, color: primaryColor.withOpacity(0.4)),
+                filled: true, fillColor: Colors.blueGrey[50],
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+                contentPadding: const EdgeInsets.symmetric(vertical: 12),
               ),
             ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHeader() {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      color: Colors.white,
-      child: Column(
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              // Logo đồng bộ với font chữ và màu sắc của UserDetailScreen
-              Text(
-                "FOURpoint",
-                style: TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                  color: primaryColor,
-                  letterSpacing: 0,
-                ),
-              ),
-              Row(
-                children: [
-                  // Thay icon notification bằng màu primary nhẹ để đồng bộ
-                  Icon(Icons.notifications_none, color: primaryColor.withOpacity(0.6)),
-                  const SizedBox(width: 12),
-                  const CircleAvatar(
-                    radius: 20,
-                    backgroundImage: NetworkImage("https://i.pravatar.cc/150?u=me"),
-                  ),
-                ],
-              )
-            ],
-          ),
-          const SizedBox(height: 20),
-          TextField(
-            decoration: InputDecoration(
-              hintText: "Search employees, roles, or skills...",
-              prefixIcon: Icon(Icons.search, color: primaryColor.withOpacity(0.4)),
-              filled: true,
-              fillColor: Colors.blueGrey[50],
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(16),
-                borderSide: BorderSide.none,
-              ),
-              contentPadding: const EdgeInsets.symmetric(vertical: 12),
+            const SizedBox(height: 12),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(children: ['Tất cả', 'Kỹ thuật', 'Lễ tân', 'Buồng phòng', 'Offline']
+                  .map((f) => _filterChip(f)).toList()),
             ),
-          ),
-          const SizedBox(height: 16),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                _filterChip("All", true),
-                _filterChip("Engineering", false),
-                _filterChip("Marketing", false),
-                _filterChip("Offline", false),
-              ],
-            ),
-          )
-        ],
-      ),
-    );
-  }
-
-  Widget _filterChip(String label, bool isActive) {
-    return Container(
-      margin: const EdgeInsets.only(right: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-      decoration: BoxDecoration(
-        color: isActive ? primaryColor : Colors.blueGrey[50],
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: isActive ? Colors.white : Colors.blueGrey[600],
-          fontSize: 14,
-          fontWeight: FontWeight.w600,
+          ]),
         ),
-      ),
-    );
-  }
-
-  Widget _buildEmployeeCard(String name, String role, bool isOnline, String id) {
-    return GestureDetector(
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (context) => const UserDetailScreen()),
-        );
-      },
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: cardColor,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.blueGrey[50]!),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.03),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            )
-          ],
-        ),
-        child: Row(
-        children: [
-          Stack(
-            children: [
-              CircleAvatar(
-                radius: 24,
-                backgroundColor: Colors.blueGrey[100],
-                backgroundImage: NetworkImage("https://i.pravatar.cc/150?u=$id"),
-              ),
-              if (isOnline)
-                Positioned(
-                  bottom: 0,
-                  right: 0,
-                  child: Container(
-                    height: 14,
-                    width: 14,
-                    decoration: BoxDecoration(
-                      color: Colors.green,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white, width: 2),
+        Expanded(
+          child: _isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : _employees.isEmpty
+                  ? Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      Icon(Icons.people_outline, size: 56, color: Colors.grey[400]),
+                      const SizedBox(height: 12),
+                      Text('Không tìm thấy nhân viên', style: TextStyle(color: Colors.grey[500])),
+                    ]))
+                  : RefreshIndicator(
+                      onRefresh: _load,
+                      child: ListView.builder(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                        itemCount: _employees.length,
+                        itemBuilder: (_, i) => _buildEmployeeCard(_employees[i] as Map<String, dynamic>),
+                      ),
                     ),
-                  ),
-                )
-            ],
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                    color: Color(0xFF0F172A),
-                  ),
-                ),
-                Text(
-                  role,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    color: Colors.blueGrey[400],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Icon(Icons.chevron_right, color: primaryColor.withOpacity(0.3), size: 20),
-        ],
-      ),
+        ),
+      ]),
+    );
+  }
+
+  Widget _filterChip(String label) {
+    final isActive = _selectedFilter == label;
+    return GestureDetector(
+      onTap: () { setState(() => _selectedFilter = label); _load(); },
+      child: Container(
+        margin: const EdgeInsets.only(right: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+        decoration: BoxDecoration(
+          color: isActive ? primaryColor : Colors.blueGrey[50],
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Text(label, style: TextStyle(
+          color: isActive ? Colors.white : Colors.blueGrey[600],
+          fontSize: 13, fontWeight: FontWeight.w600,
+        )),
       ),
     );
   }
 
-  Widget _buildBottomNav() {
-    return BottomNavigationBar(
-      currentIndex: 1,
-      type: BottomNavigationBarType.fixed,
-      backgroundColor: Colors.white,
-      selectedItemColor: primaryColor,
-      unselectedItemColor: Colors.blueGrey[300],
-      selectedLabelStyle: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold),
-      unselectedLabelStyle: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold),
-      items: const [
-        BottomNavigationBarItem(icon: Icon(Icons.home_outlined), label: "HOME"),
-        BottomNavigationBarItem(icon: Icon(Icons.group), label: "DIRECTORY"),
-        BottomNavigationBarItem(icon: Icon(Icons.chat_bubble_outline), label: "CHAT"),
-        BottomNavigationBarItem(icon: Icon(Icons.person_outline), label: "PROFILE"),
-      ],
+  Widget _buildEmployeeCard(Map<String, dynamic> emp) {
+    final name = emp['name'] as String? ?? '';
+    final jobTitle = emp['jobTitle'] as String? ?? '';
+    final isOnline = emp['isOnline'] as bool? ?? false;
+    final avatar = emp['avatarUrl'] as String?;
+
+    return GestureDetector(
+      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const UserDetailScreen())),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12), padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.blueGrey[50]!),
+            boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 4))]),
+        child: Row(children: [
+          Stack(children: [
+            CircleAvatar(
+              radius: 24,
+              backgroundColor: primaryColor.withOpacity(0.15),
+              backgroundImage: avatar != null ? NetworkImage(avatar) : null,
+              child: avatar == null ? Text(name.isNotEmpty ? name[0] : '?',
+                  style: TextStyle(color: primaryColor, fontWeight: FontWeight.bold, fontSize: 18)) : null,
+            ),
+            if (isOnline)
+              Positioned(bottom: 0, right: 0,
+                  child: Container(width: 13, height: 13,
+                      decoration: BoxDecoration(color: Colors.green, shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 2)))),
+          ]),
+          const SizedBox(width: 16),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Color(0xFF0F172A))),
+            const SizedBox(height: 2),
+            Text(jobTitle, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: Colors.blueGrey[400])),
+          ])),
+          Icon(Icons.chevron_right, color: primaryColor.withOpacity(0.3), size: 20),
+        ]),
+      ),
     );
   }
 }

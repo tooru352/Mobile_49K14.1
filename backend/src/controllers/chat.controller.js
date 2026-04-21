@@ -1,0 +1,186 @@
+const Conversation = require('../models/Conversation');
+const Message = require('../models/Message');
+
+// GET /api/chats/conversations
+const getConversations = async (req, res, next) => {
+  try {
+    const conversations = await Conversation.find({
+      participants: req.user._id,
+    })
+      .populate('participants', 'name avatarUrl isOnline lastSeen')
+      .populate({
+        path: 'lastMessage',
+        populate: { path: 'sender', select: 'name' },
+      })
+      .sort({ updatedAt: -1 });
+
+    res.json({ success: true, data: conversations });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// POST /api/chats/conversations
+const createConversation = async (req, res, next) => {
+  try {
+    const { participantIds, isGroup, groupName } = req.body;
+
+    // For 1-1 chat, check if conversation already exists
+    if (!isGroup && participantIds.length === 1) {
+      const existing = await Conversation.findOne({
+        isGroup: false,
+        participants: { $all: [req.user._id, participantIds[0]] },
+      });
+      if (existing) {
+        return res.json({ success: true, data: existing });
+      }
+    }
+
+    const participants = [req.user._id, ...participantIds];
+    const conversation = await Conversation.create({
+      participants,
+      isGroup: isGroup || false,
+      groupName: groupName || null,
+    });
+
+    await conversation.populate('participants', 'name avatarUrl isOnline');
+    res.status(201).json({ success: true, data: conversation });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// GET /api/chats/conversations/:id/messages
+const getMessages = async (req, res, next) => {
+  try {
+    const { page = 1, limit = 50 } = req.query;
+    const skip = (page - 1) * limit;
+
+    const conversation = await Conversation.findById(req.params.id);
+    if (!conversation) {
+      return res.status(404).json({ success: false, message: 'Conversation not found' });
+    }
+
+    if (!conversation.participants.includes(req.user._id)) {
+      return res.status(403).json({ success: false, message: 'Not authorized' });
+    }
+
+    const messages = await Message.find({
+      conversation: req.params.id,
+      deletedFor: { $ne: req.user._id },
+    })
+      .populate('sender', 'name avatarUrl')
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(Number(limit));
+
+    res.json({ success: true, data: messages.reverse() });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// POST /api/chats/conversations/:id/messages
+const sendMessage = async (req, res, next) => {
+  try {
+    const { content, type = 'text' } = req.body;
+
+    const conversation = await Conversation.findById(req.params.id);
+    if (!conversation) {
+      return res.status(404).json({ success: false, message: 'Conversation not found' });
+    }
+
+    if (!conversation.participants.includes(req.user._id)) {
+      return res.status(403).json({ success: false, message: 'Not authorized' });
+    }
+
+    const message = await Message.create({
+      conversation: req.params.id,
+      sender: req.user._id,
+      content,
+      type,
+    });
+
+    // Update conversation's lastMessage
+    conversation.lastMessage = message._id;
+    await conversation.save();
+
+    await message.populate('sender', 'name avatarUrl');
+    res.status(201).json({ success: true, data: message });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// PATCH /api/chats/messages/:id
+const editMessage = async (req, res, next) => {
+  try {
+    const message = await Message.findById(req.params.id);
+    if (!message) {
+      return res.status(404).json({ success: false, message: 'Message not found' });
+    }
+
+    if (message.sender.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ success: false, message: 'Not authorized' });
+    }
+
+    message.content = req.body.content;
+    message.isEdited = true;
+    await message.save();
+
+    res.json({ success: true, data: message });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// DELETE /api/chats/messages/:id (recall for everyone)
+const recallMessage = async (req, res, next) => {
+  try {
+    const message = await Message.findById(req.params.id);
+    if (!message) {
+      return res.status(404).json({ success: false, message: 'Message not found' });
+    }
+
+    if (message.sender.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ success: false, message: 'Not authorized' });
+    }
+
+    message.status = 'recalled';
+    message.content = 'Tin nhắn đã được thu hồi';
+    await message.save();
+
+    res.json({ success: true, message: 'Message recalled' });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// POST /api/chats/messages/:id/delete-for-me
+const deleteForMe = async (req, res, next) => {
+  try {
+    const message = await Message.findById(req.params.id);
+    if (!message) {
+      return res.status(404).json({ success: false, message: 'Message not found' });
+    }
+
+    if (!message.deletedFor.includes(req.user._id)) {
+      message.deletedFor.push(req.user._id);
+      await message.save();
+    }
+
+    res.json({ success: true, message: 'Message deleted for you' });
+  } catch (error) {
+    next(error);
+  }
+};
+
+module.exports = {
+  getConversations,
+  createConversation,
+  getMessages,
+  sendMessage,
+  editMessage,
+  recallMessage,
+  deleteForMe,
+};
