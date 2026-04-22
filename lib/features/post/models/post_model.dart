@@ -1,5 +1,6 @@
 class PostData {
   final String? id;
+  final String? authorId; // ID của người tạo bài
   final String authorName;
   final String authorInitials;
   final int avatarColorValue;
@@ -15,10 +16,12 @@ class PostData {
   final List<String> taggedUsers;
   final String? imagePath;
   final String? audience;
-  final PostData? sharedPost; // bài gốc khi chia sẻ
+  final PostData? sharedPost;
+  final bool isLikedByMe;
 
   const PostData({
     this.id,
+    this.authorId,
     required this.authorName,
     required this.authorInitials,
     required this.avatarColorValue,
@@ -35,5 +38,6 @@ class PostData {
     this.imagePath,
     this.audience,
     this.sharedPost,
+    this.isLikedByMe = false,
   });
 }

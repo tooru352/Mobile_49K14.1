@@ -5,12 +5,24 @@ const Notification = require('../models/Notification');
 const getPosts = async (req, res, next) => {
   try {
     const { search, page = 1, limit = 20 } = req.query;
-    const filter = { isDeleted: false };
+    const userId = req.user._id.toString();
+
+    // Phân quyền audience:
+    // - toan_khach_san: tất cả xem được
+    // - chi_minh_toi: chỉ người tạo xem được
+    const filter = {
+      isDeleted: false,
+      $or: [
+        { audience: 'toan_khach_san' },
+        { audience: { $exists: false } },
+        { audience: null },
+        { author: req.user._id }, // luôn thấy bài của chính mình
+      ],
+    };
 
     if (search) {
-      filter.$or = [
-        { content: { $regex: search, $options: 'i' } },
-      ];
+      filter.$and = [{ $or: filter.$or }, { $or: [{ content: { $regex: search, $options: 'i' } }] }];
+      delete filter.$or;
     }
 
     const skip = (page - 1) * limit;
@@ -20,8 +32,15 @@ const getPosts = async (req, res, next) => {
         .populate('taggedUsers', 'name')
         .populate({
           path: 'sharedFrom',
-          select: 'content imagePath author createdAt',
-          populate: { path: 'author', select: 'name avatarUrl jobTitle' },
+          select: 'content imagePath author createdAt sharedFrom audience',
+          populate: [
+            { path: 'author', select: 'name avatarUrl jobTitle' },
+            {
+              path: 'sharedFrom',
+              select: 'content imagePath author createdAt',
+              populate: { path: 'author', select: 'name avatarUrl jobTitle' },
+            },
+          ],
         })
         .sort({ createdAt: -1 })
         .skip(skip)
@@ -29,9 +48,20 @@ const getPosts = async (req, res, next) => {
       Post.countDocuments(filter),
     ]);
 
+    // Thêm isLikedByMe + resolve bài gốc thực sự khi share chain
+    const postsWithMeta = posts.map(p => {
+      const obj = p.toJSON();
+      obj.isLikedByMe = (p.likes || []).some(id => id.toString() === userId);
+      // Nếu sharedFrom cũng là bài share → lấy bài gốc thực sự
+      if (obj.sharedFrom && obj.sharedFrom.sharedFrom) {
+        obj.sharedFrom = obj.sharedFrom.sharedFrom;
+      }
+      return obj;
+    });
+
     res.json({
       success: true,
-      data: posts,
+      data: postsWithMeta,
       pagination: { total, page: Number(page), limit: Number(limit), pages: Math.ceil(total / limit) },
     });
   } catch (error) {
@@ -84,9 +114,15 @@ const createPost = async (req, res, next) => {
       sharedFrom: sharedFrom || null,
     });
 
-    // If sharing, increment share count on original post
+    // If sharing, increment share count trên bài được share trực tiếp
+    // VÀ trên bài gốc (nếu bài được share là bài share trung gian)
     if (sharedFrom) {
       await Post.findByIdAndUpdate(sharedFrom, { $inc: { shareCount: 1 } });
+      // Tìm bài gốc và tăng shareCount
+      const originalPost = await Post.findById(sharedFrom);
+      if (originalPost && originalPost.sharedFrom) {
+        await Post.findByIdAndUpdate(originalPost.sharedFrom, { $inc: { shareCount: 1 } });
+      }
     }
 
     // Notify tagged users

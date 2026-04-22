@@ -68,7 +68,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ? name.trim().split(' ').map((w) => w[0]).take(2).join().toUpperCase()
         : '?';
 
-    // Map bài gốc nếu có chia sẻ
+    // Map bài gốc nếu có chia sẻ — luôn lấy bài gốc thực sự (không phải bài share)
     PostData? sharedPost;
     final sharedFrom = p['sharedFrom'];
     if (sharedFrom != null && sharedFrom is Map<String, dynamic>) {
@@ -77,6 +77,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return PostData(
       id: p['_id'] as String?,
+      authorId: authorId,
       authorName: name,
       authorInitials: initials,
       avatarColorValue: 0xFF1565C0,
@@ -92,6 +93,7 @@ class _HomeScreenState extends State<HomeScreen> {
       audience: p['audience'] as String?,
       imagePath: p['imagePath'] as String?,
       sharedPost: sharedPost,
+      isLikedByMe: p['isLikedByMe'] as bool? ?? false,
     );
   }
 
@@ -363,6 +365,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   post: post,
                   onEdit: () => _openEditPost(post),
                   onDelete: () => _deletePost(post),
+                  onReload: _loadPosts,
                 )),
         ],
       ),

@@ -8,6 +8,7 @@ import '../../../core/services/user_service.dart';
 import '../../../core/services/post_service.dart';
 import '../../../core/services/api_client.dart';
 import '../../../core/services/upload_service.dart';
+import '../../../core/services/auth_service.dart';
 
 class CreatePostScreen extends StatefulWidget {
   final PostData? editPost;
@@ -30,6 +31,17 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
 
   // Danh sách user từ API
   List<Map<String, dynamic>> _allUsers = [];
+
+  String get _myName {
+    final user = AuthService.currentUser;
+    return user?['name'] as String? ?? '';
+  }
+
+  String get _myInitials {
+    final name = _myName;
+    if (name.isEmpty) return '?';
+    return name.trim().split(' ').map((w) => w[0]).take(2).join().toUpperCase();
+  }
 
   @override
   void initState() {
@@ -353,26 +365,24 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                   // Author info
                   Row(
                     children: [
-                      const CircleAvatar(
-                        backgroundColor: Color(0xFF1565C0),
+                      CircleAvatar(
+                        backgroundColor: const Color(0xFF1565C0),
                         radius: 22,
-                        child: Text('NM',
-                            style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold)),
+                        child: Text(
+                          _myInitials,
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                        ),
                       ),
                       const SizedBox(width: 10),
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('Nguyễn Văn Minh',
-                              style: TextStyle(
-                                  fontWeight: FontWeight.bold, fontSize: 15)),
+                          Text(_myName,
+                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                           const SizedBox(height: 4),
                           AudiencePicker(
                             selected: _audience,
-                            onChanged: (v) =>
-                                setState(() => _audience = v),
+                            onChanged: (v) => setState(() => _audience = v),
                           ),
                         ],
                       ),

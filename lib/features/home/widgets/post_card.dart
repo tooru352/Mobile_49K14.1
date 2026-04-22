@@ -6,6 +6,7 @@ import '../../../features/interaction/screens/likes_screen.dart';
 import '../../../features/interaction/screens/share_sheet.dart';
 import '../../../core/services/post_service.dart';
 import '../../../core/services/api_client.dart';
+import '../../../core/services/auth_service.dart';
 
 export '../../../features/post/models/post_model.dart';
 
@@ -13,12 +14,14 @@ class PostCard extends StatefulWidget {
   final PostData post;
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
+  final VoidCallback? onReload; // callback để reload home sau share/comment
 
   const PostCard({
     super.key,
     required this.post,
     this.onEdit,
     this.onDelete,
+    this.onReload,
   });
 
   @override
@@ -34,6 +37,7 @@ class _PostCardState extends State<PostCard> {
   void initState() {
     super.initState();
     _likes = widget.post.likes;
+    _liked = widget.post.isLikedByMe; // ← trạng thái từ server
   }
 
   // ── Like / Unlike → lưu vào DB ──────────────────────────────────────────────
@@ -69,6 +73,10 @@ class _PostCardState extends State<PostCard> {
   }
 
   void _showOptions() {
+    // Chỉ chủ bài viết mới thấy edit/delete
+    final isOwner = widget.post.authorId != null &&
+        widget.post.authorId == AuthService.currentUser?['_id'];
+
     showModalBottomSheet(
       context: context,
       shape: const RoundedRectangleBorder(
@@ -78,16 +86,22 @@ class _PostCardState extends State<PostCard> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ListTile(
-              leading: const Icon(Icons.edit_outlined, color: Color(0xFF1565C0)),
-              title: const Text('Chỉnh sửa bài viết'),
-              onTap: () { Navigator.pop(context); widget.onEdit?.call(); },
-            ),
-            ListTile(
-              leading: const Icon(Icons.delete_outline, color: Colors.red),
-              title: const Text('Xóa bài viết', style: TextStyle(color: Colors.red)),
-              onTap: () { Navigator.pop(context); widget.onDelete?.call(); },
-            ),
+            if (isOwner) ...[
+              ListTile(
+                leading: const Icon(Icons.edit_outlined, color: Color(0xFF1565C0)),
+                title: const Text('Chỉnh sửa bài viết'),
+                onTap: () { Navigator.pop(context); widget.onEdit?.call(); },
+              ),
+              ListTile(
+                leading: const Icon(Icons.delete_outline, color: Colors.red),
+                title: const Text('Xóa bài viết', style: TextStyle(color: Colors.red)),
+                onTap: () { Navigator.pop(context); widget.onDelete?.call(); },
+              ),
+            ] else
+              const ListTile(
+                leading: Icon(Icons.info_outline, color: Colors.grey),
+                title: Text('Bạn không có quyền chỉnh sửa bài viết này'),
+              ),
           ],
         ),
       ),
@@ -282,14 +296,19 @@ class _PostCardState extends State<PostCard> {
                 icon: Icons.chat_bubble_outline,
                 label: 'Bình luận',
                 color: Colors.grey[700]!,
-                onTap: () => Navigator.push(context,
-                    MaterialPageRoute(builder: (_) => CommentScreen(post: post))),
+                onTap: () async {
+                  await Navigator.push(context,
+                      MaterialPageRoute(builder: (_) => CommentScreen(post: post)));
+                  widget.onReload?.call();
+                },
               ),
               _ActionButton(
                 icon: Icons.reply_outlined,
                 label: 'Chia sẻ',
                 color: Colors.grey[700]!,
-                onTap: () => showShareSheet(context, post, onShared: () => setState(() {})),
+                onTap: () => showShareSheet(context, post, onShared: () {
+                  widget.onReload?.call();
+                }),
               ),
             ],
           ),

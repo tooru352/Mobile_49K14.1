@@ -88,8 +88,10 @@ class _CommentScreenState extends State<CommentScreen> {
       timeAgo: _timeAgo(c['createdAt'] as String?),
       createdAt: c['createdAt'] as String?,
       isOwner: authorId == _myId,
-      isPostOwner: widget.post.authorName == _myName,
+      // Tác giả bài viết có quyền xóa comment
+      isPostOwner: widget.post.authorId == _myId,
       likes: (c['likeCount'] as num?)?.toInt() ?? 0,
+      liked: c['isLikedByMe'] as bool? ?? false,
       replies: replies,
     );
   }

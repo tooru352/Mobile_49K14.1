@@ -5,7 +5,8 @@ const Notification = require('../models/Notification');
 // GET /api/posts/:postId/comments
 const getComments = async (req, res, next) => {
   try {
-    // Fetch top-level comments
+    const userId = req.user._id.toString();
+
     const topLevel = await Comment.find({
       post: req.params.postId,
       parentComment: null,
@@ -14,7 +15,12 @@ const getComments = async (req, res, next) => {
       .populate('author', 'name avatarUrl jobTitle')
       .sort({ createdAt: 1 });
 
-    // Fetch replies for each top-level comment
+    const addIsLiked = (comment) => {
+      const obj = comment.toJSON ? comment.toJSON() : comment;
+      obj.isLikedByMe = (obj.likes || []).some(id => id.toString() === userId);
+      return obj;
+    };
+
     const result = await Promise.all(
       topLevel.map(async (comment) => {
         const replies = await Comment.find({
@@ -25,7 +31,9 @@ const getComments = async (req, res, next) => {
           .populate('author', 'name avatarUrl jobTitle')
           .sort({ createdAt: 1 });
 
-        return { ...comment.toJSON(), replies };
+        const commentObj = addIsLiked(comment);
+        commentObj.replies = replies.map(addIsLiked);
+        return commentObj;
       })
     );
 
@@ -114,8 +122,16 @@ const deleteComment = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Comment not found' });
     }
 
-    if (comment.author.toString() !== req.user._id.toString() && req.user.role === 'staff') {
-      return res.status(403).json({ success: false, message: 'Not authorized' });
+    const userId = req.user._id.toString();
+    const isCommentAuthor = comment.author.toString() === userId;
+
+    // Lấy bài viết để kiểm tra tác giả bài viết
+    const post = await Post.findById(req.params.postId);
+    const isPostAuthor = post && post.author.toString() === userId;
+
+    // Chỉ tác giả comment hoặc tác giả bài viết mới được xóa
+    if (!isCommentAuthor && !isPostAuthor) {
+      return res.status(403).json({ success: false, message: 'Không có quyền xóa bình luận này' });
     }
 
     comment.isDeleted = true;

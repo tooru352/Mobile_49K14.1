@@ -48,33 +48,47 @@ class _CommentTileState extends State<CommentTile> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Bubble
-                GestureDetector(
-                  onLongPress: _showOptions,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: Colors.grey[100],
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Text(c.authorName,
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.bold, fontSize: 13)),
-                            const Spacer(),
-                            // Thời gian thực
-                            _TimeAgoText(createdAt: c.createdAt, fallback: c.timeAgo),
-                          ],
+                // Bubble + nút options
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: GestureDetector(
+                        onLongPress: _showOptions,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: Colors.grey[100],
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Text(c.authorName,
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.bold, fontSize: 13)),
+                                  const Spacer(),
+                                  _TimeAgoText(createdAt: c.createdAt, fallback: c.timeAgo),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              Text(c.content, style: const TextStyle(fontSize: 14, height: 1.4)),
+                            ],
+                          ),
                         ),
-                        const SizedBox(height: 4),
-                        Text(c.content, style: const TextStyle(fontSize: 14, height: 1.4)),
-                      ],
+                      ),
                     ),
-                  ),
+                    // Nút ... để mở options (thay thế long press trên Windows)
+                    GestureDetector(
+                      onTap: _showOptions,
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: 4, top: 4),
+                        child: Icon(Icons.more_horiz, size: 18, color: Colors.grey[400]),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 4),
 
@@ -145,6 +159,7 @@ class _CommentTileState extends State<CommentTile> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            // Sao chép — tất cả đều thấy
             ListTile(
               leading: const Icon(Icons.copy_outlined),
               title: const Text('Sao chép'),
@@ -154,17 +169,20 @@ class _CommentTileState extends State<CommentTile> {
                 _showToast(context, 'Đã sao chép');
               },
             ),
+            // Trả lời — tất cả đều thấy
             ListTile(
               leading: const Icon(Icons.reply_outlined),
               title: const Text('Trả lời'),
               onTap: () { Navigator.pop(context); widget.onReply?.call(); },
             ),
+            // Chỉnh sửa — chỉ tác giả comment
             if (widget.comment.isOwner)
               ListTile(
                 leading: const Icon(Icons.edit_outlined, color: Color(0xFF1565C0)),
                 title: const Text('Chỉnh sửa'),
                 onTap: () { Navigator.pop(context); widget.onEdit?.call(); },
               ),
+            // Xóa — tác giả comment HOẶC tác giả bài viết
             if (widget.comment.isOwner || widget.comment.isPostOwner)
               ListTile(
                 leading: const Icon(Icons.delete_outline, color: Colors.red),
