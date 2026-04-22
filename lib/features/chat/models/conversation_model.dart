@@ -7,6 +7,8 @@ class ConversationModel {
   final bool isOnline;
   final bool hasUnread;
   final bool isGroup;
+  final String? otherUserId;
+  final String? creatorId; // người tạo conversation
 
   const ConversationModel({
     required this.id,
@@ -17,5 +19,7 @@ class ConversationModel {
     this.isOnline = false,
     this.hasUnread = false,
     this.isGroup = false,
+    this.otherUserId,
+    this.creatorId,
   });
 }

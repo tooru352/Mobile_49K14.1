@@ -1,18 +1,26 @@
+import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import '../models/message_model.dart';
 import '../widgets/chat_bubble.dart';
 import '../widgets/chat_input_bar.dart';
-import '../widgets/new_message_sheet.dart';
 import 'call_screen.dart';
 import '../../../core/constants/app_constants.dart';
+import '../../../core/services/chat_service.dart';
+import '../../../core/services/auth_service.dart';
+import '../../../core/services/api_client.dart';
 
 class ChatDetailScreen extends StatefulWidget {
+  final String? conversationId;
+  final String? otherUserId;
   final String userName;
   final String? userAvatar;
   final bool isOnline;
 
   const ChatDetailScreen({
     super.key,
+    this.conversationId,
+    this.otherUserId,
     required this.userName,
     this.userAvatar,
     this.isOnline = false,
@@ -24,26 +32,105 @@ class ChatDetailScreen extends StatefulWidget {
 
 class _ChatDetailScreenState extends State<ChatDetailScreen> {
   final ScrollController _scrollController = ScrollController();
-
-  // The message currently being edited (null = normal send mode)
   MessageModel? _editingMessage;
+  List<MessageModel> _messages = [];
+  String? _conversationId;
+  bool _isLoading = true;
+  bool _isSending = false;
+  Timer? _pollTimer;
 
-  final List<MessageModel> _messages = [
-    MessageModel(
-      id: '1',
-      content: 'Chào anh, em đã kiểm tra lịch trình ngày mai cho đoàn khách 20 người rồi ạ. Mọi thứ đã sẵn sàng.',
-      isMine: false,
-      time: DateTime(2026, 3, 27, 14, 30),
-    ),
-    MessageModel(
-      id: '2',
-      content: 'Về 2 phòng VIP đặt trước, em nhớ phối hợp với bộ phận kỹ thuật.',
-      isMine: true,
-      time: DateTime(2026, 3, 27, 14, 35),
-    ),
-  ];
+  String get _myId => AuthService.currentUser?['_id'] as String? ?? '';
 
-  // ── Scroll ──────────────────────────────────────────────────────────────────
+  @override
+  void initState() {
+    super.initState();
+    _init();
+  }
+
+  Future<void> _init() async {
+    _conversationId = widget.conversationId;
+    if (_conversationId == null && widget.otherUserId != null) {
+      try {
+        final conv = await ChatService.createConversation([widget.otherUserId!]);
+        _conversationId = conv['_id'] as String?;
+      } catch (_) {}
+    }
+    await _loadMessages();
+    _pollTimer = Timer.periodic(const Duration(seconds: 3), (_) async {
+      await _loadMessages();
+      await _checkIncomingCall();
+    });
+  }
+
+  Future<void> _checkIncomingCall() async {
+    try {
+      final res = await ApiClient.get('/calls/incoming');
+      final call = res['data'];
+      if (call == null || !mounted) return;
+      final callId = call['_id'] as String?;
+      final caller = call['caller'] as Map<String, dynamic>? ?? {};
+      final callerName = caller['name'] as String? ?? 'Ai đó';
+      final callerAvatar = caller['avatarUrl'] as String?;
+      Navigator.push(context, MaterialPageRoute(
+        builder: (_) => CallScreen(
+          userName: callerName,
+          avatarUrl: callerAvatar,
+          isIncoming: true,
+          callId: callId,
+        ),
+      ));
+    } catch (_) {}
+  }
+
+  Future<void> _loadMessages() async {
+    if (_conversationId == null) {
+      setState(() => _isLoading = false);
+      return;
+    }
+    try {
+      final data = await ChatService.getMessages(_conversationId!);
+      final newMessages = data
+          .map((m) => _mapMessage(m as Map<String, dynamic>))
+          .toList();
+      if (mounted && newMessages.length != _messages.length) {
+        setState(() {
+          _messages = newMessages;
+          _isLoading = false;
+        });
+        _scrollToBottom();
+      } else if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  MessageModel _mapMessage(Map<String, dynamic> m) {
+    final sender = m['sender'] as Map<String, dynamic>? ?? {};
+    final senderId = sender['_id'] as String? ?? '';
+    final content = m['content'] as String? ?? '';
+    final msgType = m['type'] as String? ?? 'text';
+    final isImage = msgType == 'image' ||
+        (content.startsWith('/uploads/') &&
+            (content.endsWith('.jpg') ||
+                content.endsWith('.jpeg') ||
+                content.endsWith('.png') ||
+                content.endsWith('.gif') ||
+                content.endsWith('.webp')));
+    return MessageModel(
+      id: m['_id'] as String? ?? '',
+      content: content,
+      isMine: senderId == _myId,
+      time: DateTime.tryParse(m['createdAt'] as String? ?? '') ?? DateTime.now(),
+      type: isImage ? MessageType.image : MessageType.text,
+      status: m['status'] == 'recalled'
+          ? MessageStatus.recalled
+          : MessageStatus.normal,
+      isEdited: m['isEdited'] as bool? ?? false,
+    );
+  }
+
   void _scrollToBottom() {
     Future.delayed(const Duration(milliseconds: 100), () {
       if (_scrollController.hasClients) {
@@ -56,44 +143,48 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
     });
   }
 
-  // ── Send ────────────────────────────────────────────────────────────────────
-  void _handleSend(String text) {
-    setState(() {
-      _messages.add(MessageModel(
-        id: DateTime.now().millisecondsSinceEpoch.toString(),
-        content: text,
-        isMine: true,
-        time: DateTime.now(),
-      ));
-    });
-    _scrollToBottom();
+  Future<void> _handleSend(String text) async {
+    if (_isSending || _conversationId == null) return;
+    setState(() => _isSending = true);
+    try {
+      await ChatService.sendMessage(_conversationId!, text);
+      await _loadMessages();
+    } catch (_) {
+    } finally {
+      setState(() => _isSending = false);
+    }
   }
 
-  // ── Edit ────────────────────────────────────────────────────────────────────
+  Future<void> _handleFilePicked(File file) async {
+    if (_conversationId == null) return;
+    try {
+      _showToast('Đang gửi...');
+      await ChatService.sendFile(_conversationId!, file);
+      await _loadMessages();
+    } catch (e) {
+      _showToast('Gửi thất bại: $e');
+    }
+  }
+
   void _handleEdit(MessageModel msg) {
     setState(() => _editingMessage = msg);
   }
 
-  void _handleEditConfirm(String newText) {
+  Future<void> _handleEditConfirm(String newText) async {
     if (_editingMessage == null) return;
-    final id = _editingMessage!.id;
-    setState(() {
-      final idx = _messages.indexWhere((m) => m.id == id);
-      if (idx != -1) {
-        _messages[idx] =
-            _messages[idx].copyWith(content: newText, isEdited: true);
-      }
-      _editingMessage = null;
-    });
-    _showToast('Tin nhắn đã được chỉnh sửa');
+    try {
+      await ChatService.editMessage(_editingMessage!.id, newText);
+      setState(() => _editingMessage = null);
+      await _loadMessages();
+      _showToast('Tin nhắn đã được chỉnh sửa');
+    } catch (_) {}
   }
 
   void _handleEditCancel() {
     setState(() => _editingMessage = null);
   }
 
-  // ── Delete ──────────────────────────────────────────────────────────────────
-  void _handleDelete(MessageModel msg) {
+  Future<void> _handleDelete(MessageModel msg) async {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
@@ -106,84 +197,41 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             const SizedBox(height: AppSpacing.m),
-            // Icon thùng rác
             Container(
-              width: 64,
-              height: 64,
+              width: 64, height: 64,
               decoration: BoxDecoration(
-                color: AppColors.error.withOpacity(0.12),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(Icons.delete_outline,
-                  color: AppColors.error, size: 32),
+                  color: AppColors.error.withOpacity(0.12), shape: BoxShape.circle),
+              child: const Icon(Icons.delete_outline, color: AppColors.error, size: 32),
             ),
             const SizedBox(height: AppSpacing.m),
-            const Text(
-              'Xóa tin nhắn?',
-              style: TextStyle(
-                fontSize: AppTextSize.subtitle,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary,
-              ),
-            ),
+            const Text('Xóa tin nhắn?',
+                style: TextStyle(fontSize: AppTextSize.subtitle, fontWeight: FontWeight.bold)),
             const SizedBox(height: AppSpacing.m),
-            const Divider(height: 1, color: AppColors.divider),
-            // Xóa cho mọi người
+            const Divider(height: 1),
             InkWell(
-              onTap: () {
-                Navigator.pop(context);
-                _confirmDeleteForAll(msg);
-              },
+              onTap: () { Navigator.pop(context); _confirmDeleteForAll(msg); },
               child: const Padding(
                 padding: EdgeInsets.symmetric(vertical: AppSpacing.m + 4),
-                child: Center(
-                  child: Text(
-                    'Xóa cho mọi người',
-                    style: TextStyle(
-                      fontSize: AppTextSize.body,
-                      color: AppColors.error,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
+                child: Center(child: Text('Xóa cho mọi người',
+                    style: TextStyle(fontSize: AppTextSize.body, color: AppColors.error, fontWeight: FontWeight.w600))),
               ),
             ),
-            const Divider(height: 1, color: AppColors.divider),
-            // Xóa cho tôi
+            const Divider(height: 1),
             InkWell(
-              onTap: () {
-                Navigator.pop(context);
-                _confirmDeleteForMe(msg);
-              },
+              onTap: () { Navigator.pop(context); _confirmDeleteForMe(msg); },
               child: const Padding(
                 padding: EdgeInsets.symmetric(vertical: AppSpacing.m + 4),
-                child: Center(
-                  child: Text(
-                    'Xóa cho tôi',
-                    style: TextStyle(
-                      fontSize: AppTextSize.body,
-                      color: AppColors.textPrimary,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
+                child: Center(child: Text('Xóa cho tôi',
+                    style: TextStyle(fontSize: AppTextSize.body, fontWeight: FontWeight.w500))),
               ),
             ),
-            const Divider(height: 1, color: AppColors.divider),
-            // Hủy
+            const Divider(height: 1),
             InkWell(
               onTap: () => Navigator.pop(context),
               child: const Padding(
                 padding: EdgeInsets.symmetric(vertical: AppSpacing.m + 4),
-                child: Center(
-                  child: Text(
-                    'Hủy',
-                    style: TextStyle(
-                      fontSize: AppTextSize.body,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ),
+                child: Center(child: Text('Hủy',
+                    style: TextStyle(fontSize: AppTextSize.body, color: AppColors.textSecondary))),
               ),
             ),
             SizedBox(height: MediaQuery.of(context).padding.bottom + AppSpacing.s),
@@ -193,115 +241,200 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
     );
   }
 
-  void _confirmDeleteForAll(MessageModel msg) {
-    setState(() {
-      final idx = _messages.indexWhere((m) => m.id == msg.id);
-      if (idx != -1) {
-        _messages[idx] = msg.copyWith(status: MessageStatus.recalled);
-      }
-    });
-    _showToast('Xóa thành công');
+  Future<void> _confirmDeleteForAll(MessageModel msg) async {
+    try {
+      await ChatService.recallMessage(msg.id);
+      await _loadMessages();
+      _showToast('Xóa thành công');
+    } catch (_) {}
   }
 
-  void _confirmDeleteForMe(MessageModel msg) {
-    setState(() => _messages.removeWhere((m) => m.id == msg.id));
-    _showToast('Xóa thành công');
+  Future<void> _confirmDeleteForMe(MessageModel msg) async {
+    try {
+      await ChatService.deleteForMe(msg.id);
+      await _loadMessages();
+      _showToast('Xóa thành công');
+    } catch (_) {}
   }
 
-  // ── Recall ──────────────────────────────────────────────────────────────────
-  void _handleRecall(MessageModel msg) {
-    setState(() {
-      final idx = _messages.indexWhere((m) => m.id == msg.id);
-      if (idx != -1) {
-        _messages[idx] = msg.copyWith(status: MessageStatus.recalled);
-      }
-    });
-    _showToast('Thu hồi thành công', showUndo: true, onUndo: () {
-      setState(() {
-        final idx = _messages.indexWhere((m) => m.id == msg.id);
-        if (idx != -1) {
-          _messages[idx] = msg.copyWith(status: MessageStatus.normal);
-        }
-      });
-    });
+  Future<void> _handleRecall(MessageModel msg) async {
+    try {
+      await ChatService.recallMessage(msg.id);
+      await _loadMessages();
+      _showToast('Thu hồi thành công');
+    } catch (_) {}
   }
 
-  // ── Toast ───────────────────────────────────────────────────────────────────
-  void _showToast(String message,
-      {bool showUndo = false, VoidCallback? onUndo}) {
-    ScaffoldMessenger.of(context).clearSnackBars();
+  void _showToast(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         behavior: SnackBarBehavior.floating,
         backgroundColor: const Color(0xFF1E1E2E),
-        shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        margin: const EdgeInsets.only(
-          bottom: 80,
-          left: AppSpacing.l,
-          right: AppSpacing.l,
-        ),
-        duration: const Duration(seconds: 3),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        margin: const EdgeInsets.only(bottom: 80, left: AppSpacing.l, right: AppSpacing.l),
+        duration: const Duration(seconds: 2),
         content: Row(
           children: [
-            const Icon(Icons.check_circle,
-                color: AppColors.success, size: 20),
+            const Icon(Icons.check_circle, color: AppColors.success, size: 20),
             const SizedBox(width: AppSpacing.s),
             Text(message,
-                style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: AppTextSize.caption)),
+                style: const TextStyle(color: Colors.white, fontSize: AppTextSize.caption)),
           ],
         ),
-        action: showUndo && onUndo != null
-            ? SnackBarAction(
-                label: 'Hoàn tác',
-                textColor: Colors.white,
-                onPressed: onUndo,
-              )
-            : null,
       ),
     );
   }
 
-  // ── New message sheet ────────────────────────────────────────────────────────
-  void _showNewMessageSheet() {
+  void _handleCall() {
+    Navigator.push(context, MaterialPageRoute(
+      builder: (_) => CallScreen(
+        userName: widget.userName,
+        avatarUrl: widget.userAvatar,
+        calleeId: widget.otherUserId,
+      ),
+    ));
+  }
+
+  void _showMoreOptions() {
     showModalBottomSheet(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => NewMessageSheet(
-        onContactSelected: (name) {
-          // Navigate to a new chat with that contact
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => ChatDetailScreen(
-                userName: name,
-                isOnline: true,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      builder: (_) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.search, color: Color(0xFF1565C0)),
+              title: const Text('Tìm kiếm trong cuộc trò chuyện'),
+              onTap: () { Navigator.pop(context); _showSearchInChat(); },
+            ),
+            const Divider(height: 1),
+            ListTile(
+              leading: const Icon(Icons.delete_outline, color: Colors.red),
+              title: const Text('Xóa cuộc trò chuyện',
+                  style: TextStyle(color: Colors.red)),
+              onTap: () async {
+                Navigator.pop(context);
+                final confirmed = await showDialog<bool>(
+                  context: context,
+                  builder: (_) => AlertDialog(
+                    title: const Text('Xóa cuộc trò chuyện?'),
+                    content: const Text('Tất cả tin nhắn sẽ bị xóa vĩnh viễn.'),
+                    actions: [
+                      TextButton(
+                          onPressed: () => Navigator.pop(context, false),
+                          child: const Text('Hủy')),
+                      TextButton(
+                          onPressed: () => Navigator.pop(context, true),
+                          child: const Text('Xóa',
+                              style: TextStyle(color: Colors.red))),
+                    ],
+                  ),
+                );
+                if (confirmed == true && _conversationId != null) {
+                  try {
+                    await ChatService.deleteConversation(_conversationId!);
+                    if (mounted) Navigator.pop(context);
+                  } catch (_) {}
+                }
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showSearchInChat() {
+    final searchCtrl = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (_) => StatefulBuilder(
+        builder: (ctx, setS) {
+          final query = searchCtrl.text.toLowerCase();
+          final results = query.isEmpty
+              ? <MessageModel>[]
+              : _messages
+                  .where((m) =>
+                      m.content.toLowerCase().contains(query) &&
+                      m.status != MessageStatus.recalled &&
+                      m.type == MessageType.text)
+                  .toList();
+          return AlertDialog(
+            title: const Text('Tìm kiếm tin nhắn'),
+            content: SizedBox(
+              width: 400,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: searchCtrl,
+                    autofocus: true,
+                    onChanged: (_) => setS(() {}),
+                    decoration: InputDecoration(
+                      hintText: 'Nhập từ khóa...',
+                      prefixIcon: const Icon(Icons.search),
+                      filled: true,
+                      fillColor: Colors.grey[100],
+                      border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none),
+                    ),
+                  ),
+                  if (results.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text('${results.length} kết quả',
+                        style: TextStyle(color: Colors.grey[600], fontSize: 13)),
+                    const SizedBox(height: 8),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 300),
+                      child: ListView.builder(
+                        shrinkWrap: true,
+                        itemCount: results.length,
+                        itemBuilder: (_, i) {
+                          final msg = results[i];
+                          return ListTile(
+                            dense: true,
+                            leading: Icon(
+                                msg.isMine ? Icons.person : Icons.person_outline,
+                                size: 18),
+                            title: Text(msg.content,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 13)),
+                            subtitle: Text(
+                                '${msg.time.day}/${msg.time.month} ${msg.time.hour.toString().padLeft(2, '0')}:${msg.time.minute.toString().padLeft(2, '0')}',
+                                style: TextStyle(
+                                    color: Colors.grey[500], fontSize: 11)),
+                          );
+                        },
+                      ),
+                    ),
+                  ] else if (query.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 16),
+                      child: Text('Không tìm thấy kết quả',
+                          style: TextStyle(color: Colors.grey[500])),
+                    ),
+                ],
               ),
             ),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Đóng')),
+            ],
           );
         },
       ),
     );
   }
 
-  // ── Call ─────────────────────────────────────────────────────────────────────
-  void _handleCall() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => CallScreen(
-          userName: widget.userName,
-          avatarUrl: widget.userAvatar,
-        ),
-      ),
-    );
-  }
-
   @override
   void dispose() {
+    _pollTimer?.cancel();
     _scrollController.dispose();
     super.dispose();
   }
@@ -314,27 +447,30 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
       body: Column(
         children: [
           Expanded(
-            child: ListView.builder(
-              controller: _scrollController,
-              padding: const EdgeInsets.only(top: AppSpacing.m),
-              itemCount: _messages.length + 1,
-              itemBuilder: (context, index) {
-                if (index == 0) return _buildDateHeader('HÔM NAY, 14:30');
-                final msg = _messages[index - 1];
-                return ChatBubble(
-                  message: msg,
-                  avatarUrl: widget.userAvatar,
-                  onDelete: _handleDelete,
-                  onRecall: _handleRecall,
-                  onEdit: _handleEdit,
-                  onCopied: () => _showToast('Sao chép thành công'),
-                );
-              },
-            ),
+            child: _isLoading && _messages.isEmpty
+                ? const Center(child: CircularProgressIndicator())
+                : ListView.builder(
+                    controller: _scrollController,
+                    padding: const EdgeInsets.only(top: AppSpacing.m),
+                    itemCount: _messages.length + 1,
+                    itemBuilder: (context, index) {
+                      if (index == 0) return _buildDateHeader('HÔM NAY');
+                      final msg = _messages[index - 1];
+                      return ChatBubble(
+                        message: msg,
+                        avatarUrl: widget.userAvatar,
+                        onDelete: _handleDelete,
+                        onRecall: _handleRecall,
+                        onEdit: _handleEdit,
+                        onCopied: () => _showToast('Sao chép thành công'),
+                      );
+                    },
+                  ),
           ),
           ChatInputBar(
             onSend: _handleSend,
-            onAddPressed: _showNewMessageSheet,
+            onFilePicked: _handleFilePicked,
+            onAddPressed: () {},
             editingText: _editingMessage?.content,
             onEditConfirm: _handleEditConfirm,
             onEditCancel: _handleEditCancel,
@@ -366,51 +502,21 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
                 : null,
           ),
           const SizedBox(width: AppSpacing.s),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                widget.userName,
-                style: const TextStyle(
+          Text(widget.userName,
+              style: const TextStyle(
                   color: AppColors.textPrimary,
                   fontSize: AppTextSize.subtitle,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              Row(
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: widget.isOnline
-                          ? AppColors.success
-                          : AppColors.textHint,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    widget.isOnline ? 'Active now' : 'Offline',
-                    style: const TextStyle(
-                      fontSize: AppTextSize.small,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
+                  fontWeight: FontWeight.w600)),
         ],
       ),
       actions: [
         IconButton(
           icon: const Icon(Icons.call_outlined, color: AppColors.textPrimary),
-          onPressed: _handleCall, // ← wired
+          onPressed: _handleCall,
         ),
         IconButton(
           icon: const Icon(Icons.more_vert, color: AppColors.textPrimary),
-          onPressed: () {},
+          onPressed: _showMoreOptions,
         ),
       ],
     );
@@ -421,21 +527,15 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
       child: Container(
         margin: const EdgeInsets.symmetric(vertical: AppSpacing.m),
         padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.m,
-          vertical: AppSpacing.xs,
-        ),
+            horizontal: AppSpacing.m, vertical: AppSpacing.xs),
         decoration: BoxDecoration(
-          color: AppColors.border,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Text(
-          label,
-          style: const TextStyle(
-            fontSize: AppTextSize.small,
-            color: AppColors.textSecondary,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
+            color: AppColors.border,
+            borderRadius: BorderRadius.circular(12)),
+        child: Text(label,
+            style: const TextStyle(
+                fontSize: AppTextSize.small,
+                color: AppColors.textSecondary,
+                fontWeight: FontWeight.w500)),
       ),
     );
   }

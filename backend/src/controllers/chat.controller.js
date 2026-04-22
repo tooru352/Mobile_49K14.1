@@ -41,6 +41,7 @@ const createConversation = async (req, res, next) => {
       participants,
       isGroup: isGroup || false,
       groupName: groupName || null,
+      creatorId: req.user._id,
     });
 
     await conversation.populate('participants', 'name avatarUrl isOnline');
@@ -175,11 +176,66 @@ const deleteForMe = async (req, res, next) => {
   }
 };
 
+// DELETE /api/chats/conversations/:id
+const deleteConversation = async (req, res, next) => {
+  try {
+    const conversation = await Conversation.findById(req.params.id);
+    if (!conversation) {
+      return res.status(404).json({ success: false, message: 'Conversation not found' });
+    }
+    if (!conversation.participants.includes(req.user._id)) {
+      return res.status(403).json({ success: false, message: 'Not authorized' });
+    }
+    // Xóa tất cả messages trong conversation
+    await Message.deleteMany({ conversation: req.params.id });
+    await Conversation.findByIdAndDelete(req.params.id);
+    res.json({ success: true, message: 'Conversation deleted' });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// POST /api/chats/conversations/:id/messages/file
+const sendFileMessage = async (req, res, next) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'No file uploaded' });
+    }
+    const conversation = await Conversation.findById(req.params.id);
+    if (!conversation) {
+      return res.status(404).json({ success: false, message: 'Conversation not found' });
+    }
+    if (!conversation.participants.includes(req.user._id)) {
+      return res.status(403).json({ success: false, message: 'Not authorized' });
+    }
+
+    const fileUrl = `/uploads/${req.file.filename}`;
+    const isImage = /\.(jpg|jpeg|png|gif|webp)$/i.test(req.file.originalname);
+
+    const message = await Message.create({
+      conversation: req.params.id,
+      sender: req.user._id,
+      content: fileUrl,
+      type: isImage ? 'image' : 'text',
+    });
+
+    conversation.lastMessage = message._id;
+    await conversation.save();
+
+    await message.populate('sender', 'name avatarUrl');
+    res.status(201).json({ success: true, data: message });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   getConversations,
   createConversation,
+  deleteConversation,
   getMessages,
   sendMessage,
+  sendFileMessage,
   editMessage,
   recallMessage,
   deleteForMe,

@@ -11,6 +11,7 @@ const chatRoutes = require('./routes/chat.routes');
 const taskRoutes = require('./routes/task.routes');
 const scheduleRoutes = require('./routes/schedule.routes');
 const notificationRoutes = require('./routes/notification.routes');
+const callRoutes = require('./routes/call.routes');
 
 const { errorHandler } = require('./middleware/error.middleware');
 
@@ -38,6 +39,7 @@ app.use('/api/chats', chatRoutes);
 app.use('/api/tasks', taskRoutes);
 app.use('/api/schedules', scheduleRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/calls', callRoutes);
 
 // Health check
 app.get('/api/health', (req, res) => {

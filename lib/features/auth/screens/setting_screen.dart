@@ -3,6 +3,7 @@ import 'login_screen.dart';
 import 'user_management.dart';
 import 'profile_screen.dart';
 import 'change_password_screen.dart';
+import '../../../core/services/auth_service.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -67,7 +68,9 @@ class SettingsScreen extends StatelessWidget {
                   },
                 ),
                 const SizedBox(height: 24),
-                _buildLogoutItem(onTap: () {
+                _buildLogoutItem(onTap: () async {
+                  await AuthService.logout();
+                  if (!context.mounted) return;
                   Navigator.pushAndRemoveUntil(
                     context,
                     MaterialPageRoute(builder: (_) => const LoginScreen()),

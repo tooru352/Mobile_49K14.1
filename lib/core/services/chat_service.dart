@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:http/http.dart' as http;
 import 'api_client.dart';
 
 class ChatService {
@@ -18,9 +21,12 @@ class ChatService {
     return res['data'];
   }
 
+  static Future<void> deleteConversation(String conversationId) async {
+    await ApiClient.delete('/chats/conversations/$conversationId');
+  }
+
   static Future<List<dynamic>> getMessages(String conversationId) async {
-    final res =
-        await ApiClient.get('/chats/conversations/$conversationId/messages');
+    final res = await ApiClient.get('/chats/conversations/$conversationId/messages');
     return res['data'] as List;
   }
 
@@ -31,8 +37,33 @@ class ChatService {
     return res['data'];
   }
 
+  // Upload file/ảnh vào cuộc trò chuyện
+  static Future<Map<String, dynamic>> sendFile(
+      String conversationId, File file) async {
+    final token = await ApiClient.getToken();
+    final uri = Uri.parse(
+        '${ApiClient.baseUrl}/chats/conversations/$conversationId/messages/file');
+    final request = http.MultipartRequest('POST', uri)
+      ..headers['Authorization'] = 'Bearer $token'
+      ..files.add(await http.MultipartFile.fromPath(
+        'file', file.path,
+        filename: file.path.split(Platform.pathSeparator).last,
+      ));
+    final streamed = await request.send();
+    final body = await streamed.stream.bytesToString();
+    if (streamed.statusCode == 201) {
+      final data = jsonDecode(body) as Map<String, dynamic>;
+      return data['data'] as Map<String, dynamic>;
+    }
+    throw Exception('Upload file thất bại');
+  }
+
   static Future<void> recallMessage(String messageId) async {
     await ApiClient.delete('/chats/messages/$messageId');
+  }
+
+  static Future<void> deleteForMe(String messageId) async {
+    await ApiClient.post('/chats/messages/$messageId/delete-for-me', {});
   }
 
   static Future<void> editMessage(String messageId, String content) async {
