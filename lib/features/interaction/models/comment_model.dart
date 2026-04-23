@@ -5,9 +5,10 @@ class CommentModel {
   final int avatarColorValue;
   String content;
   final String timeAgo;
-  final String? createdAt; // ISO string để tính thời gian thực
+  final String? createdAt;
   final bool isOwner;
   final bool isPostOwner;
+  final bool isAdmin; // người xem là admin → được xóa mọi comment
   int likes;
   bool liked;
   final List<CommentModel> replies;
@@ -22,6 +23,7 @@ class CommentModel {
     this.createdAt,
     this.isOwner = false,
     this.isPostOwner = false,
+    this.isAdmin = false,
     this.likes = 0,
     this.liked = false,
     List<CommentModel>? replies,

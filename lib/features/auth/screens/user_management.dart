@@ -53,12 +53,6 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
           Text('FourPoint Hotel', style: TextStyle(color: primaryColor, fontWeight: FontWeight.bold, fontSize: 16)),
         ]),
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () {},
-        backgroundColor: primaryColor,
-        shape: const CircleBorder(),
-        child: const Icon(Icons.add, color: Colors.white, size: 28),
-      ),
       body: Column(children: [
         Container(
           color: Colors.white,
@@ -126,37 +120,165 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
   Widget _buildEmployeeCard(Map<String, dynamic> emp) {
     final name = emp['name'] as String? ?? '';
     final jobTitle = emp['jobTitle'] as String? ?? '';
+    final department = emp['department'] as String? ?? '';
+    final role = emp['role'] as String? ?? 'staff';
     final isOnline = emp['isOnline'] as bool? ?? false;
+    final isActive = emp['isActive'] as bool? ?? true;
     final avatar = emp['avatarUrl'] as String?;
 
+    Color roleColor;
+    String roleLabel;
+    switch (role) {
+      case 'admin':
+        roleColor = const Color(0xFFD4AF37);
+        roleLabel = 'Admin';
+        break;
+      case 'manager':
+        roleColor = primaryColor;
+        roleLabel = 'Quản lý';
+        break;
+      default:
+        roleColor = const Color(0xFF2E7D32);
+        roleLabel = 'Nhân viên';
+    }
+
     return GestureDetector(
-      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const UserDetailScreen())),
+      onTap: () async {
+        final updated = await Navigator.push<Map<String, dynamic>>(
+          context,
+          MaterialPageRoute(builder: (_) => UserDetailScreen(user: emp)),
+        );
+        if (updated != null) _load();
+      },
       child: Container(
-        margin: const EdgeInsets.only(bottom: 12), padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.blueGrey[50]!),
-            boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 4))]),
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          // Card mờ hơn nếu bị khóa
+          color: isActive ? Colors.white : Colors.grey.shade50,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: isActive ? Colors.blueGrey.shade50 : Colors.red.shade100,
+          ),
+          boxShadow: [
+            BoxShadow(
+                color: Colors.black.withOpacity(0.03),
+                blurRadius: 10,
+                offset: const Offset(0, 4))
+          ],
+        ),
         child: Row(children: [
           Stack(children: [
-            CircleAvatar(
-              radius: 24,
-              backgroundColor: primaryColor.withOpacity(0.15),
-              backgroundImage: avatar != null ? NetworkImage(avatar) : null,
-              child: avatar == null ? Text(name.isNotEmpty ? name[0] : '?',
-                  style: TextStyle(color: primaryColor, fontWeight: FontWeight.bold, fontSize: 18)) : null,
+            // Avatar mờ nếu bị khóa
+            Opacity(
+              opacity: isActive ? 1.0 : 0.45,
+              child: CircleAvatar(
+                radius: 26,
+                backgroundColor: primaryColor.withOpacity(0.15),
+                backgroundImage: avatar != null ? NetworkImage(avatar) : null,
+                child: avatar == null
+                    ? Text(name.isNotEmpty ? name[0] : '?',
+                        style: TextStyle(
+                            color: primaryColor,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 18))
+                    : null,
+              ),
             ),
-            if (isOnline)
-              Positioned(bottom: 0, right: 0,
-                  child: Container(width: 13, height: 13,
-                      decoration: BoxDecoration(color: Colors.green, shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 2)))),
+            // Icon khóa thay cho dot online
+            if (!isActive)
+              Positioned(
+                bottom: 0, right: 0,
+                child: Container(
+                  width: 16, height: 16,
+                  decoration: BoxDecoration(
+                      color: Colors.red.shade400,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 2)),
+                  child: const Icon(Icons.lock, color: Colors.white, size: 8),
+                ),
+              )
+            else if (isOnline)
+              Positioned(
+                bottom: 0, right: 0,
+                child: Container(
+                  width: 13, height: 13,
+                  decoration: BoxDecoration(
+                      color: Colors.green,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 2)),
+                ),
+              ),
           ]),
-          const SizedBox(width: 16),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Color(0xFF0F172A))),
-            const SizedBox(height: 2),
-            Text(jobTitle, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: Colors.blueGrey[400])),
-          ])),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Expanded(
+                  child: Text(
+                    name,
+                    style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                        color: isActive
+                            ? const Color(0xFF0F172A)
+                            : Colors.blueGrey.shade400),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                // Badge role
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: isActive
+                        ? roleColor.withOpacity(0.1)
+                        : Colors.grey.shade200,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    roleLabel,
+                    style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        color: isActive ? roleColor : Colors.grey),
+                  ),
+                ),
+                // Badge bị khóa
+                if (!isActive) ...[
+                  const SizedBox(width: 4),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: Colors.red.shade50,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: Colors.red.shade200),
+                    ),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(Icons.lock_outline, size: 9, color: Colors.red.shade600),
+                      const SizedBox(width: 3),
+                      Text('Bị khóa',
+                          style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.red.shade600)),
+                    ]),
+                  ),
+                ],
+              ]),
+              const SizedBox(height: 3),
+              Text(
+                jobTitle.isNotEmpty ? jobTitle : department,
+                style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: Colors.blueGrey[400]),
+              ),
+              if (department.isNotEmpty && jobTitle.isNotEmpty)
+                Text(department,
+                    style: TextStyle(fontSize: 11, color: Colors.blueGrey[300])),
+            ]),
+          ),
+          const SizedBox(width: 8),
           Icon(Icons.chevron_right, color: primaryColor.withOpacity(0.3), size: 20),
         ]),
       ),

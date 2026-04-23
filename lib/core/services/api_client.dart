@@ -44,6 +44,13 @@ class ApiClient {
     } catch (_) {}
   }
 
+  /// Chuyển relative path thành full URL để hiển thị ảnh
+  static String resolveUrl(String path) {
+    if (path.startsWith('http')) return path;
+    final serverRoot = baseUrl.replaceAll('/api', '');
+    return '$serverRoot$path';
+  }
+
   static Future<bool> get hasToken async {
     final t = await getToken();
     return t != null;

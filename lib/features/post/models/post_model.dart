@@ -1,9 +1,10 @@
 class PostData {
   final String? id;
-  final String? authorId; // ID của người tạo bài
+  final String? authorId;
   final String authorName;
   final String authorInitials;
   final int avatarColorValue;
+  final String? authorAvatarUrl; // avatar thật từ API
   final String? badge;
   final int? badgeColorValue;
   final String role;
@@ -25,6 +26,7 @@ class PostData {
     required this.authorName,
     required this.authorInitials,
     required this.avatarColorValue,
+    this.authorAvatarUrl,
     this.badge,
     this.badgeColorValue,
     required this.role,

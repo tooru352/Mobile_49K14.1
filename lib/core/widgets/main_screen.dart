@@ -15,6 +15,7 @@ class MainScreen extends StatefulWidget {
 
 class _MainScreenState extends State<MainScreen> {
   late int _currentIndex;
+  int _prevIndex = 0;
 
   static const _screens = [
     HomeScreen(),
@@ -28,6 +29,14 @@ class _MainScreenState extends State<MainScreen> {
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex;
+    _prevIndex = widget.initialIndex;
+  }
+
+  void _onTabTap(int index) {
+    setState(() {
+      _prevIndex = _currentIndex;
+      _currentIndex = index;
+    });
   }
 
   @override
@@ -39,7 +48,7 @@ class _MainScreenState extends State<MainScreen> {
       ),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _currentIndex,
-        onTap: (index) => setState(() => _currentIndex = index),
+        onTap: _onTabTap,
         type: BottomNavigationBarType.fixed,
         selectedItemColor: const Color(0xFF192580),
         unselectedItemColor: Colors.grey,

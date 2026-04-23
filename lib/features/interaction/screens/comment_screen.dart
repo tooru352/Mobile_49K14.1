@@ -78,6 +78,7 @@ class _CommentScreenState extends State<CommentScreen> {
         ? name.trim().split(' ').map((w) => w[0]).take(2).join().toUpperCase() : '?';
     final replies = (c['replies'] as List? ?? [])
         .map((r) => _mapComment(r as Map<String, dynamic>)).toList();
+    final myRole = AuthService.currentUser?['role'] as String? ?? 'staff';
 
     return CommentModel(
       id: c['_id'] as String? ?? '',
@@ -88,8 +89,8 @@ class _CommentScreenState extends State<CommentScreen> {
       timeAgo: _timeAgo(c['createdAt'] as String?),
       createdAt: c['createdAt'] as String?,
       isOwner: authorId == _myId,
-      // Tác giả bài viết có quyền xóa comment
       isPostOwner: widget.post.authorId == _myId,
+      isAdmin: myRole == 'admin',
       likes: (c['likeCount'] as num?)?.toInt() ?? 0,
       liked: c['isLikedByMe'] as bool? ?? false,
       replies: replies,

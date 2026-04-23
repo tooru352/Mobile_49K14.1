@@ -5,6 +5,7 @@ import 'notification_screen.dart';
 import '../../../features/post/models/post_model.dart';
 import '../../../features/post/screens/create_post_screen.dart';
 import '../../../core/services/post_service.dart';
+import '../../../core/services/auth_service.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -22,13 +23,28 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _isLoading = true;
   String? _error;
 
+  // Track avatar để rebuild StoryInput khi avatar thay đổi
+  String? _cachedAvatar;
+
   @override
   void initState() {
     super.initState();
     _loadPosts();
+    _cachedAvatar = AuthService.currentUser?['avatarUrl'] as String?;
     _searchController.addListener(() {
       setState(() => _searchQuery = _searchController.text.toLowerCase());
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Kiểm tra nếu avatar thay đổi → rebuild
+    final newAvatar = AuthService.currentUser?['avatarUrl'] as String?;
+    if (newAvatar != _cachedAvatar) {
+      _cachedAvatar = newAvatar;
+      if (mounted) setState(() {});
+    }
   }
 
   @override
@@ -342,7 +358,7 @@ class _HomeScreenState extends State<HomeScreen> {
       onRefresh: _loadPosts,
       child: ListView(
         children: [
-          if (!_isSearching) StoryInput(onTap: _openCreatePost),
+          if (!_isSearching) StoryInput(key: ValueKey(AuthService.currentUser?['avatarUrl']), onTap: _openCreatePost),
           if (posts.isEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 60),

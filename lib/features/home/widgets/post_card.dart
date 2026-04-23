@@ -73,9 +73,10 @@ class _PostCardState extends State<PostCard> {
   }
 
   void _showOptions() {
-    // Chỉ chủ bài viết mới thấy edit/delete
-    final isOwner = widget.post.authorId != null &&
-        widget.post.authorId == AuthService.currentUser?['_id'];
+    final myId = AuthService.currentUser?['_id'] as String?;
+    final myRole = AuthService.currentUser?['role'] as String? ?? 'staff';
+    final isOwner = widget.post.authorId != null && widget.post.authorId == myId;
+    final isAdmin = myRole == 'admin';
 
     showModalBottomSheet(
       context: context,
@@ -92,12 +93,14 @@ class _PostCardState extends State<PostCard> {
                 title: const Text('Chỉnh sửa bài viết'),
                 onTap: () { Navigator.pop(context); widget.onEdit?.call(); },
               ),
+            ],
+            if (isOwner || isAdmin)
               ListTile(
                 leading: const Icon(Icons.delete_outline, color: Colors.red),
                 title: const Text('Xóa bài viết', style: TextStyle(color: Colors.red)),
                 onTap: () { Navigator.pop(context); widget.onDelete?.call(); },
               ),
-            ] else
+            if (!isOwner && !isAdmin)
               const ListTile(
                 leading: Icon(Icons.info_outline, color: Colors.grey),
                 title: Text('Bạn không có quyền chỉnh sửa bài viết này'),

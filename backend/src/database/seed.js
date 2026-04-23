@@ -108,7 +108,7 @@ const seed = async () => {
       title: 'Thông báo: Đào tạo quy trình check-in mới',
       content:
         'Chào các bạn trong bộ phận lễ tân! Từ ngày mai (05/02), chúng ta sẽ áp dụng quy trình check-in mới để tối ưu thời gian phục vụ khách. Buổi đào tạo sẽ diễn ra vào 14:00 tại phòng họp tầng 2. Mong mọi người sắp xếp tham gia đầy đủ nhé!',
-      audience: 'Toàn khách sạn',
+      audience: 'toan_khach_san',
       likes: [ha._id, tu._id, lan._id],
       commentCount: 3,
     },
@@ -117,7 +117,7 @@ const seed = async () => {
       title: 'Chúc mừng đội ngũ xuất sắc tháng 1!',
       content:
         'Xin chúc mừng các bạn Nguyễn Thị Lan, Phạm Văn Tú và Lê Thị Mai đã hoàn thành xuất sắc nhiệm vụ trong tháng vừa qua. Đặc biệt, phòng 501-520 đạt điểm đánh giá hoàn hảo từ khách hàng. Cảm ơn sự tận tâm của các bạn!',
-      audience: 'Toàn khách sạn',
+      audience: 'toan_khach_san',
       taggedUsers: [lan._id, tu._id, mai._id],
       likes: [minh._id, toan._id, hoa._id, tu._id, mai._id],
       commentCount: 5,

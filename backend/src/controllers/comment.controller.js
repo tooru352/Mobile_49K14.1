@@ -124,13 +124,14 @@ const deleteComment = async (req, res, next) => {
 
     const userId = req.user._id.toString();
     const isCommentAuthor = comment.author.toString() === userId;
+    const isAdmin = req.user.role === 'admin';
 
     // Lấy bài viết để kiểm tra tác giả bài viết
     const post = await Post.findById(req.params.postId);
     const isPostAuthor = post && post.author.toString() === userId;
 
-    // Chỉ tác giả comment hoặc tác giả bài viết mới được xóa
-    if (!isCommentAuthor && !isPostAuthor) {
+    // Admin, tác giả comment, hoặc tác giả bài viết mới được xóa
+    if (!isCommentAuthor && !isPostAuthor && !isAdmin) {
       return res.status(403).json({ success: false, message: 'Không có quyền xóa bình luận này' });
     }
 

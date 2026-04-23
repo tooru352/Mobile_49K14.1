@@ -5,6 +5,14 @@ class AuthService {
   static Map<String, dynamic>? _currentUser;
   static Map<String, dynamic>? get currentUser => _currentUser;
 
+  static Map<String, dynamic> _resolveUser(Map<String, dynamic> u) {
+    final avatar = u['avatarUrl'] as String?;
+    if (avatar != null && !avatar.startsWith('http')) {
+      return {...u, 'avatarUrl': ApiClient.resolveUrl(avatar)};
+    }
+    return u;
+  }
+
   static Future<Map<String, dynamic>> login(
       String email, String password) async {
     final res = await ApiClient.post('/auth/login', {
@@ -13,7 +21,7 @@ class AuthService {
     });
     // Lưu token vào memory
     await ApiClient.saveToken(res['token'] as String);
-    _currentUser = res['data'] as Map<String, dynamic>;
+    _currentUser = _resolveUser(res['data'] as Map<String, dynamic>);
     return _currentUser!;
   }
 
@@ -27,7 +35,7 @@ class AuthService {
 
   static Future<Map<String, dynamic>> getMe() async {
     final res = await ApiClient.get('/auth/me');
-    _currentUser = res['data'] as Map<String, dynamic>;
+    _currentUser = _resolveUser(res['data'] as Map<String, dynamic>);
     return _currentUser!;
   }
 
@@ -52,7 +60,8 @@ class AuthService {
       'password': password,
     });
     await ApiClient.saveToken(res['token'] as String);
-    _currentUser = res['data'] as Map<String, dynamic>;
+    _currentUser = _resolveUser(res['data'] as Map<String, dynamic>);
     return _currentUser!;
   }
 }
+

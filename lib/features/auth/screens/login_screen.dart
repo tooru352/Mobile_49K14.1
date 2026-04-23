@@ -12,99 +12,111 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  final emailController = TextEditingController();
-  final passwordController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+  final _emailFocus = FocusNode();
+  final _passwordFocus = FocusNode();
 
-  final Color primaryColor = const Color(0xFF192580);
-  final Color backgroundColor = const Color(0xFFF6F6F8);
+  static const _primary = Color(0xFF192580);
+  static const _bg = Color(0xFFF6F6F8);
 
-  bool isObscure = true;
-  bool isLoading = false;
+  bool _obscure = true;
+  bool _isLoading = false;
   String? _errorMessage;
 
-  void handleLogin() async {
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    _emailFocus.dispose();
+    _passwordFocus.dispose();
+    super.dispose();
+  }
+
+  Future<void> _handleLogin() async {
+    // Ẩn bàn phím
+    FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) return;
-    setState(() { isLoading = true; _errorMessage = null; });
+
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
 
     try {
       await AuthService.login(
-        emailController.text.trim(),
-        passwordController.text,
+        _emailController.text.trim(),
+        _passwordController.text,
       );
       if (!mounted) return;
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(builder: (context) => const MainScreen()),
+        MaterialPageRoute(builder: (_) => const MainScreen()),
       );
     } catch (e) {
       if (!mounted) return;
+      final msg = e.toString();
       setState(() {
-        isLoading = false;
-        final msg = e.toString();
-        if (msg.contains('backend') || msg.contains('kết nối') || msg.contains('Server')) {
-          _errorMessage = 'Không thể kết nối server. Hãy chắc chắn backend đang chạy (npm run dev).';
+        _isLoading = false;
+        if (msg.contains('SocketException') ||
+            msg.contains('Connection refused') ||
+            msg.contains('Network')) {
+          _errorMessage = 'Không thể kết nối server. Hãy chắc chắn backend đang chạy.';
+        } else if (msg.contains('401') || msg.contains('Invalid')) {
+          _errorMessage = 'Email hoặc mật khẩu không đúng.';
+        } else if (msg.contains('403') || msg.contains('deactivated')) {
+          _errorMessage = 'Tài khoản đã bị vô hiệu hóa.';
         } else {
-          _errorMessage = 'Email hoặc mật khẩu không đúng';
+          _errorMessage = 'Đăng nhập thất bại. Vui lòng thử lại.';
         }
       });
     }
   }
 
   @override
-  void dispose() {
-    emailController.dispose();
-    passwordController.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: backgroundColor,
+      backgroundColor: _bg,
       body: LayoutBuilder(
         builder: (context, constraints) {
-          bool isWideScreen = constraints.maxWidth > 850;
-
+          final isWide = constraints.maxWidth > 850;
           return Center(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(24),
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 500),
-                constraints: BoxConstraints(
-                  maxWidth: isWideScreen ? 900 : 450,
-                ),
+                duration: const Duration(milliseconds: 400),
+                constraints: BoxConstraints(maxWidth: isWide ? 900 : 450),
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(24),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withOpacity(0.04),
+                      color: Colors.black.withOpacity(0.06),
                       blurRadius: 24,
                       offset: const Offset(0, 12),
-                    )
+                    ),
                   ],
                 ),
-                child: isWideScreen 
-                  ? IntrinsicHeight( // Để Divider cao bằng nội dung
-                      child: Row(
-                        children: [
-                          Expanded(child: _buildLogoSection()),
-                          VerticalDivider(width: 1, thickness: 1, color: Colors.blueGrey.shade50),
-                          Expanded(child: _buildFormSection()),
-                        ],
-                      ),
-                    )
-                  : Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 40),
-                      child: Column(
+                child: isWide
+                    ? IntrinsicHeight(
+                        child: Row(
+                          children: [
+                            Expanded(child: _buildBrand()),
+                            VerticalDivider(
+                                width: 1,
+                                thickness: 1,
+                                color: Colors.blueGrey.shade50),
+                            Expanded(child: _buildForm()),
+                          ],
+                        ),
+                      )
+                    : Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          _buildLogoSection(),
-                          const SizedBox(height: 20),
-                          _buildFormSection(),
+                          _buildBrand(),
+                          _buildForm(),
                         ],
                       ),
-                    ),
               ),
             ),
           );
@@ -113,9 +125,10 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  Widget _buildLogoSection() {
+  // ── Brand section ────────────────────────────────────────────────────────────
+  Widget _buildBrand() {
     return Container(
-      padding: const EdgeInsets.all(40),
+      padding: const EdgeInsets.all(48),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
@@ -123,41 +136,39 @@ class _LoginScreenState extends State<LoginScreen> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
-                width: 44,
-                height: 44,
+                width: 48,
+                height: 48,
                 decoration: BoxDecoration(
-                  color: primaryColor,
-                  borderRadius: BorderRadius.circular(10),
+                  color: _primary,
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 alignment: Alignment.center,
                 child: const Text(
                   'FP',
                   style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                  ),
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 18),
                 ),
               ),
               const SizedBox(width: 12),
-              Text(
-                "FourPoint Hotel",
+              const Text(
+                'FourPoint Hotel',
                 style: TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                  color: primaryColor,
-                ),
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                    color: _primary),
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
           Text(
-            "Hệ thống quản lý khách sạn thông minh",
+            'Hệ thống quản lý\nkhách sạn thông minh',
             textAlign: TextAlign.center,
             style: TextStyle(
               color: Colors.blueGrey.shade400,
-              fontSize: 13,
-              height: 1.5,
+              fontSize: 14,
+              height: 1.6,
             ),
           ),
         ],
@@ -165,113 +176,116 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  Widget _buildFormSection() {
+  // ── Form section ─────────────────────────────────────────────────────────────
+  Widget _buildForm() {
     return Padding(
-      padding: const EdgeInsets.all(40),
+      padding: const EdgeInsets.fromLTRB(40, 40, 40, 40),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            "Đăng nhập",
-            style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+            'Đăng nhập',
+            style: TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF0F172A)),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Chào mừng trở lại!',
+            style: TextStyle(color: Colors.blueGrey.shade400, fontSize: 14),
           ),
           const SizedBox(height: 32),
           Form(
             key: _formKey,
             child: Column(
               children: [
-                _buildInput(
-                  controller: emailController,
-                  label: "Email",
-                  hint: "alex.thompson@fourpoint.com",
-                  validator: (value) => (value == null || value.isEmpty) ? "Vui lòng nhập email" : null,
+                _buildField(
+                  controller: _emailController,
+                  focusNode: _emailFocus,
+                  nextFocus: _passwordFocus,
+                  label: 'Email',
+                  hint: 'ten@fourpoint.com',
+                  keyboardType: TextInputType.emailAddress,
+                  textInputAction: TextInputAction.next,
+                  validator: (v) {
+                    if (v == null || v.trim().isEmpty) return 'Vui lòng nhập email';
+                    if (!RegExp(r'^[\w\.\-]+@[\w\-]+\.\w+$').hasMatch(v.trim())) {
+                      return 'Email không hợp lệ';
+                    }
+                    return null;
+                  },
                 ),
-                _buildInput(
-                  controller: passwordController,
-                  label: "Mật khẩu",
-                  hint: "••••••",
+                _buildField(
+                  controller: _passwordController,
+                  focusNode: _passwordFocus,
+                  label: 'Mật khẩu',
+                  hint: '••••••',
                   isPassword: true,
-                  validator: (value) => (value == null || value.isEmpty) ? "Vui lòng nhập mật khẩu" : null,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _handleLogin(),
+                  validator: (v) {
+                    if (v == null || v.isEmpty) return 'Vui lòng nhập mật khẩu';
+                    return null;
+                  },
                 ),
               ],
             ),
           ),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton(
-              onPressed: () {},
-              child: Text("Quên mật khẩu?", style: TextStyle(color: primaryColor.withOpacity(0.6))),
-            ),
-          ),
-          const SizedBox(height: 12),
-          if (_errorMessage != null)
-            Container(
-              margin: const EdgeInsets.only(bottom: 16),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              decoration: BoxDecoration(
-                color: Colors.red.shade50,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.red.shade200),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.error_outline, color: Colors.red.shade700, size: 18),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(_errorMessage!,
-                      style: TextStyle(color: Colors.red.shade700, fontSize: 13))),
-                ],
-              ),
-            ),
+
+          // Lỗi đăng nhập
+          if (_errorMessage != null) ...[
+            const SizedBox(height: 4),
+            _buildError(_errorMessage!),
+            const SizedBox(height: 12),
+          ] else
+            const SizedBox(height: 8),
+
+          // Nút đăng nhập
           SizedBox(
             width: double.infinity,
-            height: 56,
+            height: 54,
             child: ElevatedButton(
-              onPressed: isLoading ? null : handleLogin,
+              onPressed: _isLoading ? null : _handleLogin,
               style: ElevatedButton.styleFrom(
-                backgroundColor: primaryColor,
+                backgroundColor: _primary,
                 foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                disabledBackgroundColor: _primary.withOpacity(0.6),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14)),
                 elevation: 0,
               ),
-              child: isLoading
-                  ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                  : const Text("ĐĂNG NHẬP", style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 1.1)),
+              child: _isLoading
+                  ? const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                          color: Colors.white, strokeWidth: 2.5))
+                  : const Text('ĐĂNG NHẬP',
+                      style: TextStyle(
+                          fontWeight: FontWeight.bold, letterSpacing: 1.2)),
             ),
           ),
-          const SizedBox(height: 32),
-          Row(
-            children: [
-              const Expanded(child: Divider()),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Text("HOẶC", style: TextStyle(fontSize: 11, color: Colors.blueGrey.shade300, fontWeight: FontWeight.bold)),
-              ),
-              const Expanded(child: Divider()),
-            ],
-          ),
-          const SizedBox(height: 24),
-          Row(
-            children: [
-              Expanded(child: _socialButton("Google", Icons.g_mobiledata)),
-              const SizedBox(width: 12),
-              Expanded(child: _socialButton("Facebook", Icons.facebook)),
-            ],
-          ),
-          const SizedBox(height: 32),
+
+          const SizedBox(height: 28),
+          // Chuyển sang đăng ký
           Center(
             child: GestureDetector(
-              onTap: () {
-                Navigator.push(context, MaterialPageRoute(builder: (context) => const RegisterScreen()));
-              },
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const RegisterScreen()),
+              ),
               child: Text.rich(
                 TextSpan(
-                  text: "Chưa có tài khoản? ",
-                  style: const TextStyle(color: Colors.blueGrey),
+                  text: 'Chưa có tài khoản? ',
+                  style: TextStyle(
+                      color: Colors.blueGrey.shade500, fontSize: 14),
                   children: [
                     TextSpan(
-                      text: "Đăng ký ngay",
-                      style: TextStyle(color: primaryColor, fontWeight: FontWeight.bold),
-                    )
+                      text: 'Đăng ký ngay',
+                      style: const TextStyle(
+                          color: _primary, fontWeight: FontWeight.bold),
+                    ),
                   ],
                 ),
               ),
@@ -282,12 +296,18 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  Widget _buildInput({
+  // ── Input field ──────────────────────────────────────────────────────────────
+  Widget _buildField({
     required TextEditingController controller,
+    required FocusNode focusNode,
+    FocusNode? nextFocus,
     required String label,
     required String hint,
-    String? Function(String?)? validator,
     bool isPassword = false,
+    TextInputType keyboardType = TextInputType.text,
+    TextInputAction textInputAction = TextInputAction.next,
+    String? Function(String?)? validator,
+    void Function(String)? onSubmitted,
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 20),
@@ -296,28 +316,65 @@ class _LoginScreenState extends State<LoginScreen> {
         children: [
           Text(
             label.toUpperCase(),
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: Colors.blueGrey, letterSpacing: 1.2),
+            style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 11,
+                color: Colors.blueGrey,
+                letterSpacing: 1.2),
           ),
           const SizedBox(height: 8),
           TextFormField(
             controller: controller,
-            obscureText: isPassword ? isObscure : false,
+            focusNode: focusNode,
+            obscureText: isPassword && _obscure,
+            keyboardType: keyboardType,
+            textInputAction: textInputAction,
             validator: validator,
+            onFieldSubmitted: onSubmitted ??
+                (_) {
+                  if (nextFocus != null) {
+                    FocusScope.of(context).requestFocus(nextFocus);
+                  }
+                },
             decoration: InputDecoration(
               hintText: hint,
-              hintStyle: TextStyle(color: Colors.blueGrey.shade200, fontSize: 14),
+              hintStyle:
+                  TextStyle(color: Colors.blueGrey.shade200, fontSize: 14),
               suffixIcon: isPassword
                   ? IconButton(
-                      icon: Icon(isObscure ? Icons.visibility_off_outlined : Icons.visibility_outlined, size: 20),
-                      onPressed: () => setState(() => isObscure = !isObscure),
+                      icon: Icon(
+                        _obscure
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
+                        size: 20,
+                        color: Colors.blueGrey.shade300,
+                      ),
+                      onPressed: () =>
+                          setState(() => _obscure = !_obscure),
                     )
                   : null,
               filled: true,
-              fillColor: Colors.blueGrey.shade50.withOpacity(0.5),
-              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+              fillColor: Colors.blueGrey.shade50.withOpacity(0.6),
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
                 borderSide: BorderSide.none,
+              ),
+              errorBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide:
+                    BorderSide(color: Colors.red.shade300, width: 1),
+              ),
+              focusedErrorBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide:
+                    BorderSide(color: Colors.red.shade400, width: 1.5),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide:
+                    const BorderSide(color: _primary, width: 1.5),
               ),
             ),
           ),
@@ -326,24 +383,27 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  Widget _socialButton(String text, IconData icon) {
-    return InkWell(
-      onTap: () {},
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        height: 50,
-        decoration: BoxDecoration(
-          border: Border.all(color: Colors.blueGrey.shade100),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, color: primaryColor),
-            const SizedBox(width: 8),
-            Text(text, style: TextStyle(fontWeight: FontWeight.bold, color: primaryColor)),
-          ],
-        ),
+  // ── Error box ────────────────────────────────────────────────────────────────
+  Widget _buildError(String message) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: Colors.red.shade50,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.red.shade200),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.error_outline, color: Colors.red.shade600, size: 18),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style:
+                  TextStyle(color: Colors.red.shade700, fontSize: 13),
+            ),
+          ),
+        ],
       ),
     );
   }

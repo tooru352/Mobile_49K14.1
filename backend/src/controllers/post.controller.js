@@ -194,7 +194,6 @@ const deletePost = async (req, res, next) => {
     if (post.author.toString() !== req.user._id.toString() && req.user.role === 'staff') {
       return res.status(403).json({ success: false, message: 'Not authorized to delete this post' });
     }
-
     post.isDeleted = true;
     await post.save();
 

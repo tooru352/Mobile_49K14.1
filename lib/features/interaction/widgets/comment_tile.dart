@@ -182,8 +182,8 @@ class _CommentTileState extends State<CommentTile> {
                 title: const Text('Chỉnh sửa'),
                 onTap: () { Navigator.pop(context); widget.onEdit?.call(); },
               ),
-            // Xóa — tác giả comment HOẶC tác giả bài viết
-            if (widget.comment.isOwner || widget.comment.isPostOwner)
+            // Xóa — tác giả comment, tác giả bài viết, hoặc admin
+            if (widget.comment.isOwner || widget.comment.isPostOwner || widget.comment.isAdmin)
               ListTile(
                 leading: const Icon(Icons.delete_outline, color: Colors.red),
                 title: const Text('Xóa', style: TextStyle(color: Colors.red)),
