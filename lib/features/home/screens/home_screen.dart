@@ -97,6 +97,7 @@ class _HomeScreenState extends State<HomeScreen> {
       authorName: name,
       authorInitials: initials,
       avatarColorValue: 0xFF1565C0,
+      authorAvatarUrl: author['avatarUrl'] as String?,
       badge: _audienceLabel(p['audience'] as String?),
       badgeColorValue: 0xFF1976D2,
       role: author['jobTitle'] as String? ?? '',

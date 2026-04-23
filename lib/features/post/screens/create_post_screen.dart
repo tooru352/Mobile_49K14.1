@@ -43,6 +43,12 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     return name.trim().split(' ').map((w) => w[0]).take(2).join().toUpperCase();
   }
 
+  String? get _myAvatar {
+    final raw = AuthService.currentUser?['avatarUrl'] as String?;
+    if (raw == null) return null;
+    return raw.startsWith('http') ? raw : ApiClient.resolveUrl(raw);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -368,10 +374,14 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                       CircleAvatar(
                         backgroundColor: const Color(0xFF1565C0),
                         radius: 22,
-                        child: Text(
-                          _myInitials,
-                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                        ),
+                        backgroundImage: _myAvatar != null
+                            ? NetworkImage(_myAvatar!) : null,
+                        child: _myAvatar == null
+                            ? Text(_myInitials,
+                                style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold))
+                            : null,
                       ),
                       const SizedBox(width: 10),
                       Column(

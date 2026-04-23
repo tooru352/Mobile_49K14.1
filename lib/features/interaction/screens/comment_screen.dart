@@ -85,6 +85,7 @@ class _CommentScreenState extends State<CommentScreen> {
       authorName: name,
       authorInitials: initials,
       avatarColorValue: _colorFromId(authorId),
+      avatarUrl: author['avatarUrl'] as String?,
       content: c['content'] as String? ?? '',
       timeAgo: _timeAgo(c['createdAt'] as String?),
       createdAt: c['createdAt'] as String?,

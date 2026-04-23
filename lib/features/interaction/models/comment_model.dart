@@ -3,12 +3,13 @@ class CommentModel {
   final String authorName;
   final String authorInitials;
   final int avatarColorValue;
+  final String? avatarUrl; // avatar thật từ API
   String content;
   final String timeAgo;
   final String? createdAt;
   final bool isOwner;
   final bool isPostOwner;
-  final bool isAdmin; // người xem là admin → được xóa mọi comment
+  final bool isAdmin;
   int likes;
   bool liked;
   final List<CommentModel> replies;
@@ -18,6 +19,7 @@ class CommentModel {
     required this.authorName,
     required this.authorInitials,
     required this.avatarColorValue,
+    this.avatarUrl,
     required this.content,
     required this.timeAgo,
     this.createdAt,

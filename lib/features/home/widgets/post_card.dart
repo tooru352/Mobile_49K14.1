@@ -130,8 +130,16 @@ class _PostCardState extends State<PostCard> {
               CircleAvatar(
                 backgroundColor: avatarColor,
                 radius: 22,
-                child: Text(post.authorInitials,
-                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
+                backgroundImage: post.authorAvatarUrl != null
+                    ? NetworkImage(ApiClient.resolveUrl(post.authorAvatarUrl!))
+                    : null,
+                child: post.authorAvatarUrl == null
+                    ? Text(post.authorInitials,
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14))
+                    : null,
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -200,8 +208,13 @@ class _PostCardState extends State<PostCard> {
                       CircleAvatar(
                         backgroundColor: Color(post.sharedPost!.avatarColorValue),
                         radius: 14,
-                        child: Text(post.sharedPost!.authorInitials,
-                            style: const TextStyle(color: Colors.white, fontSize: 10)),
+                        backgroundImage: post.sharedPost!.authorAvatarUrl != null
+                            ? NetworkImage(ApiClient.resolveUrl(post.sharedPost!.authorAvatarUrl!))
+                            : null,
+                        child: post.sharedPost!.authorAvatarUrl == null
+                            ? Text(post.sharedPost!.authorInitials,
+                                style: const TextStyle(color: Colors.white, fontSize: 10))
+                            : null,
                       ),
                       const SizedBox(width: 8),
                       Expanded(

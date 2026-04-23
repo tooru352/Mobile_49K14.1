@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/comment_model.dart';
+import '../../../core/services/api_client.dart';
 
 class CommentTile extends StatefulWidget {
   final CommentModel comment;
@@ -37,11 +38,16 @@ class _CommentTileState extends State<CommentTile> {
           CircleAvatar(
             backgroundColor: Color(c.avatarColorValue),
             radius: widget.isReply ? 16 : 20,
-            child: Text(c.authorInitials,
-                style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: widget.isReply ? 10 : 12)),
+            backgroundImage: c.avatarUrl != null
+                ? NetworkImage(ApiClient.resolveUrl(c.avatarUrl!))
+                : null,
+            child: c.avatarUrl == null
+                ? Text(c.authorInitials,
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: widget.isReply ? 10 : 12))
+                : null,
           ),
           const SizedBox(width: 8),
           Expanded(
