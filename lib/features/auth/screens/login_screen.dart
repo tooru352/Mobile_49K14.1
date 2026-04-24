@@ -3,6 +3,9 @@ import 'register_screen.dart';
 import '../../../core/widgets/main_screen.dart';
 import '../../../core/services/auth_service.dart';
 
+/// Màn hình đăng nhập.
+/// Người dùng nhập email + mật khẩu để xác thực với backend.
+/// Sau khi đăng nhập thành công, chuyển sang [MainScreen].
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -11,21 +14,27 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
+  // ── Form key để validate ──────────────────────────────────────────────────
   final _formKey = GlobalKey<FormState>();
+
+  // ── Controllers & FocusNodes ──────────────────────────────────────────────
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _emailFocus = FocusNode();
   final _passwordFocus = FocusNode();
 
+  // ── Màu sắc ───────────────────────────────────────────────────────────────
   static const _primary = Color(0xFF192580);
   static const _bg = Color(0xFFF6F6F8);
 
-  bool _obscure = true;
-  bool _isLoading = false;
-  String? _errorMessage;
+  // ── Trạng thái UI ─────────────────────────────────────────────────────────
+  bool _obscure = true;       // ẩn/hiện mật khẩu
+  bool _isLoading = false;    // đang gọi API
+  String? _errorMessage;      // thông báo lỗi từ server
 
   @override
   void dispose() {
+    // Giải phóng tài nguyên khi widget bị hủy
     _emailController.dispose();
     _passwordController.dispose();
     _emailFocus.dispose();
@@ -33,8 +42,11 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
+  /// Xử lý đăng nhập:
+  /// 1. Validate form
+  /// 2. Gọi [AuthService.login]
+  /// 3. Chuyển sang MainScreen hoặc hiển thị lỗi
   Future<void> _handleLogin() async {
-    // Ẩn bàn phím
     FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) return;
 
@@ -58,6 +70,7 @@ class _LoginScreenState extends State<LoginScreen> {
       final msg = e.toString();
       setState(() {
         _isLoading = false;
+        // Phân loại lỗi để hiển thị thông báo phù hợp
         if (msg.contains('SocketException') ||
             msg.contains('Connection refused') ||
             msg.contains('Network')) {
@@ -79,6 +92,7 @@ class _LoginScreenState extends State<LoginScreen> {
       backgroundColor: _bg,
       body: LayoutBuilder(
         builder: (context, constraints) {
+          // Responsive: màn rộng > 850px hiển thị 2 cột (brand + form)
           final isWide = constraints.maxWidth > 850;
           return Center(
             child: SingleChildScrollView(
@@ -125,7 +139,7 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  // ── Brand section ────────────────────────────────────────────────────────────
+  // ── Logo + tên thương hiệu ────────────────────────────────────────────────
   Widget _buildBrand() {
     return Container(
       padding: const EdgeInsets.all(48),
@@ -136,29 +150,24 @@ class _LoginScreenState extends State<LoginScreen> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
-                width: 48,
-                height: 48,
+                width: 48, height: 48,
                 decoration: BoxDecoration(
                   color: _primary,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 alignment: Alignment.center,
-                child: const Text(
-                  'FP',
-                  style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 18),
-                ),
+                child: const Text('FP',
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 18)),
               ),
               const SizedBox(width: 12),
-              const Text(
-                'FourPoint Hotel',
-                style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: _primary),
-              ),
+              const Text('FourPoint Hotel',
+                  style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                      color: _primary)),
             ],
           ),
           const SizedBox(height: 16),
@@ -166,36 +175,31 @@ class _LoginScreenState extends State<LoginScreen> {
             'Hệ thống quản lý\nkhách sạn thông minh',
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: Colors.blueGrey.shade400,
-              fontSize: 14,
-              height: 1.6,
-            ),
+                color: Colors.blueGrey.shade400, fontSize: 14, height: 1.6),
           ),
         ],
       ),
     );
   }
 
-  // ── Form section ─────────────────────────────────────────────────────────────
+  // ── Form đăng nhập ────────────────────────────────────────────────────────
   Widget _buildForm() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(40, 40, 40, 40),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Đăng nhập',
-            style: TextStyle(
-                fontSize: 28,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF0F172A)),
-          ),
+          const Text('Đăng nhập',
+              style: TextStyle(
+                  fontSize: 28,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF0F172A))),
           const SizedBox(height: 8),
-          Text(
-            'Chào mừng trở lại!',
-            style: TextStyle(color: Colors.blueGrey.shade400, fontSize: 14),
-          ),
+          Text('Chào mừng trở lại!',
+              style: TextStyle(color: Colors.blueGrey.shade400, fontSize: 14)),
           const SizedBox(height: 32),
+
+          // Form với 2 field: email và mật khẩu
           Form(
             key: _formKey,
             child: Column(
@@ -233,7 +237,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           ),
 
-          // Lỗi đăng nhập
+          // Hiển thị lỗi nếu có
           if (_errorMessage != null) ...[
             const SizedBox(height: 4),
             _buildError(_errorMessage!),
@@ -241,7 +245,7 @@ class _LoginScreenState extends State<LoginScreen> {
           ] else
             const SizedBox(height: 8),
 
-          // Nút đăng nhập
+          // Nút đăng nhập — disable khi đang loading
           SizedBox(
             width: double.infinity,
             height: 54,
@@ -257,8 +261,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               child: _isLoading
                   ? const SizedBox(
-                      width: 22,
-                      height: 22,
+                      width: 22, height: 22,
                       child: CircularProgressIndicator(
                           color: Colors.white, strokeWidth: 2.5))
                   : const Text('ĐĂNG NHẬP',
@@ -268,7 +271,8 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
 
           const SizedBox(height: 28),
-          // Chuyển sang đăng ký
+
+          // Link chuyển sang màn hình đăng ký
           Center(
             child: GestureDetector(
               onTap: () => Navigator.push(
@@ -280,10 +284,10 @@ class _LoginScreenState extends State<LoginScreen> {
                   text: 'Chưa có tài khoản? ',
                   style: TextStyle(
                       color: Colors.blueGrey.shade500, fontSize: 14),
-                  children: [
+                  children: const [
                     TextSpan(
                       text: 'Đăng ký ngay',
-                      style: const TextStyle(
+                      style: TextStyle(
                           color: _primary, fontWeight: FontWeight.bold),
                     ),
                   ],
@@ -296,7 +300,9 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  // ── Input field ──────────────────────────────────────────────────────────────
+  // ── Input field dùng chung ────────────────────────────────────────────────
+  /// [isPassword] = true sẽ thêm nút toggle ẩn/hiện mật khẩu.
+  /// [nextFocus] là FocusNode của field tiếp theo khi nhấn Next trên bàn phím.
   Widget _buildField({
     required TextEditingController controller,
     required FocusNode focusNode,
@@ -314,14 +320,12 @@ class _LoginScreenState extends State<LoginScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            label.toUpperCase(),
-            style: const TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 11,
-                color: Colors.blueGrey,
-                letterSpacing: 1.2),
-          ),
+          Text(label.toUpperCase(),
+              style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 11,
+                  color: Colors.blueGrey,
+                  letterSpacing: 1.2)),
           const SizedBox(height: 8),
           TextFormField(
             controller: controller,
@@ -340,6 +344,7 @@ class _LoginScreenState extends State<LoginScreen> {
               hintText: hint,
               hintStyle:
                   TextStyle(color: Colors.blueGrey.shade200, fontSize: 14),
+              // Nút toggle ẩn/hiện mật khẩu
               suffixIcon: isPassword
                   ? IconButton(
                       icon: Icon(
@@ -349,8 +354,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         size: 20,
                         color: Colors.blueGrey.shade300,
                       ),
-                      onPressed: () =>
-                          setState(() => _obscure = !_obscure),
+                      onPressed: () => setState(() => _obscure = !_obscure),
                     )
                   : null,
               filled: true,
@@ -358,24 +362,18 @@ class _LoginScreenState extends State<LoginScreen> {
               contentPadding:
                   const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
               border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide.none,
-              ),
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none),
               errorBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide:
-                    BorderSide(color: Colors.red.shade300, width: 1),
-              ),
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: Colors.red.shade300, width: 1)),
               focusedErrorBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide:
-                    BorderSide(color: Colors.red.shade400, width: 1.5),
-              ),
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide:
+                      BorderSide(color: Colors.red.shade400, width: 1.5)),
               focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide:
-                    const BorderSide(color: _primary, width: 1.5),
-              ),
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: _primary, width: 1.5)),
             ),
           ),
         ],
@@ -383,7 +381,7 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  // ── Error box ────────────────────────────────────────────────────────────────
+  // ── Hộp thông báo lỗi ────────────────────────────────────────────────────
   Widget _buildError(String message) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -397,11 +395,8 @@ class _LoginScreenState extends State<LoginScreen> {
           Icon(Icons.error_outline, color: Colors.red.shade600, size: 18),
           const SizedBox(width: 8),
           Expanded(
-            child: Text(
-              message,
-              style:
-                  TextStyle(color: Colors.red.shade700, fontSize: 13),
-            ),
+            child: Text(message,
+                style: TextStyle(color: Colors.red.shade700, fontSize: 13)),
           ),
         ],
       ),

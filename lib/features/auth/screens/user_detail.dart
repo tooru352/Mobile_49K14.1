@@ -188,7 +188,7 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
           onPressed: () => Navigator.pop(context, _user),
         ),
         title: const Text(
-          'User Details',
+          'Chi tiết người dùng',
           style: TextStyle(color: _primary, fontWeight: FontWeight.bold, fontSize: 18),
         ),
       ),
@@ -208,7 +208,7 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
                     : const Icon(Icons.check_circle_outline,
                         color: Colors.white, size: 20),
                 label: Text(
-                  _isSaving ? 'Đang lưu...' : 'Save Changes',
+                  _isSaving ? 'Đang lưu...' : 'Lưu thay đổi',
                   style: const TextStyle(
                       color: Colors.white,
                       fontWeight: FontWeight.bold,
@@ -323,23 +323,22 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
             );
           }),
 
-          // ── PERSONAL INFO ─────────────────────────────────────────────────
-          _sectionLabel('PERSONAL INFO'),
+          _sectionLabel('THÔNG TIN CÁ NHÂN'),
           _infoCard([
             _infoRow(
-              label: 'FULL NAME',
+              label: 'HỌ VÀ TÊN',
               ctrl: _nameCtrl,
-              editable: _isAdmin, // chỉ admin sửa tên
+              editable: _isAdmin,
             ),
             _divider(),
             _infoRow(
-              label: 'EMAIL ADDRESS',
+              label: 'EMAIL',
               ctrl: _emailCtrl,
-              editable: false, // email không ai sửa được
+              editable: false,
             ),
             _divider(),
             _infoRow(
-              label: 'PHONE NUMBER',
+              label: 'SỐ ĐIỆN THOẠI',
               ctrl: _phoneCtrl,
               editable: _isAdmin,
             ),
@@ -348,7 +347,7 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
           const SizedBox(height: 20),
 
           // ── ORGANIZATION ──────────────────────────────────────────────────
-          _sectionLabel('ORGANIZATION'),
+          _sectionLabel('TỔ CHỨC'),
           _infoCard([
             _deptRow(),
             _divider(),
@@ -363,7 +362,7 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
           // Admin: thấy cả 3 toggle (Admin, Manager, Staff)
           // Manager: chỉ thấy Staff toggle (để khóa tài khoản)
           if (_canEditRole || _canLock) ...[
-            _sectionLabel('USER ROLES'),
+            _sectionLabel('VAI TRÒ NGƯỜI DÙNG'),
             _infoCard([
               if (_canEditRole) ...[
                 _roleToggle(
@@ -371,7 +370,7 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
                   iconBg: const Color(0xFFFFF3CD),
                   iconColor: const Color(0xFFD4AF37),
                   title: 'Admin',
-                  subtitle: 'System-wide configuration access',
+                  subtitle: 'Quyền truy cập toàn hệ thống',
                   value: _toggleAdmin,
                   activeColor: const Color(0xFFD4AF37),
                   onChanged: (v) => setState(() {
@@ -385,7 +384,7 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
                   iconBg: const Color(0xFFE8EAF6),
                   iconColor: _primary,
                   title: 'Manager',
-                  subtitle: 'Team oversight and approval rights',
+                  subtitle: 'Giám sát nhóm và phê duyệt',
                   value: _toggleManager,
                   activeColor: _primary,
                   onChanged: (v) => setState(() {
@@ -560,7 +559,7 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
             SizedBox(
               width: 130,
               child: Text(
-                'DEPARTMENT',
+                'BỘ PHẬN',
                 style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
@@ -614,7 +613,7 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
           SizedBox(
             width: 130,
             child: Text(
-              'MANAGER',
+              'NGƯỜI QUẢN LÝ',
               style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
