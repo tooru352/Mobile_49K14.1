@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:group2_mobile/features/task/screens/in_progress_screen.dart';
 import '../../../core/services/task_service.dart';
 import '../../../core/services/auth_service.dart';
+import '../../../core/services/user_service.dart';
 
 class CreateTaskScreen extends StatefulWidget {
   const CreateTaskScreen({Key? key}) : super(key: key);
@@ -17,8 +18,12 @@ class _CreateTaskScreenState extends State<CreateTaskScreen> {
   final _dateTimeController = TextEditingController();
 
   String? _selectedDepartment;
-  String? _selectedEmployee;
+  String? _selectedEmployeeId;
+  String? _selectedEmployeeName;
   String _selectedPriority = 'Thấp';
+  
+  List<dynamic> _staffUsers = [];
+  bool _isLoadingStaff = false;
 
   final List<String> _departments = [
     'Buồng phòng',
@@ -28,13 +33,33 @@ class _CreateTaskScreenState extends State<CreateTaskScreen> {
     'Bảo vệ',
   ];
 
-  final List<String> _employees = [
-    'Lê Văn Nam',
-    'Nguyễn Thị Hoa',
-    'Quản lý Minh Tuấn',
-    'Kỹ thuật Hoàng Nam',
-    'Lễ tân Thu Hà',
-  ];
+  @override
+  void initState() {
+    super.initState();
+    _loadStaffUsers();
+  }
+
+  Future<void> _loadStaffUsers() async {
+    setState(() => _isLoadingStaff = true);
+    try {
+      final users = await UserService.getUsers();
+      setState(() {
+        // Filter only staff users
+        _staffUsers = users.where((u) {
+          final role = (u as Map)['role'] as String? ?? '';
+          return role == 'staff';
+        }).toList();
+        _isLoadingStaff = false;
+      });
+    } catch (e) {
+      setState(() => _isLoadingStaff = false);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Lỗi tải danh sách nhân viên: $e')),
+        );
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -168,9 +193,9 @@ class _CreateTaskScreenState extends State<CreateTaskScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          _selectedEmployee ?? 'Chọn nhân viên',
+                          _selectedEmployeeName ?? 'Chọn nhân viên',
                           style: TextStyle(
-                            color: _selectedEmployee == null
+                            color: _selectedEmployeeName == null
                                 ? Colors.grey.shade400
                                 : Colors.black87,
                             fontSize: 15,
@@ -470,12 +495,9 @@ class _CreateTaskScreenState extends State<CreateTaskScreen> {
                           );
 
                           try {
-                            // Lấy user ID hiện tại
-                            final currentUser = AuthService.currentUser;
-                            final userId = currentUser?['_id'] as String?;
-                            
-                            if (userId == null) {
-                              throw Exception('Không tìm thấy thông tin người dùng');
+                            // Validate employee selection
+                            if (_selectedEmployeeId == null) {
+                              throw Exception('Vui lòng chọn người thực hiện');
                             }
 
                             // Parse datetime từ format "dd/MM/yyyy, HH:mm" sang ISO
@@ -495,7 +517,7 @@ class _CreateTaskScreenState extends State<CreateTaskScreen> {
                               title: _taskNameController.text,
                               description: _descriptionController.text,
                               department: _selectedDepartment ?? '',
-                              assigneeId: userId, // Sử dụng user ID thực
+                              assigneeId: _selectedEmployeeId ?? '', // Sử dụng staff ID đã chọn
                               priority: _selectedPriority,
                               deadline: deadline,
                             );
@@ -685,18 +707,6 @@ class _CreateTaskScreenState extends State<CreateTaskScreen> {
     );
   }
   void _showEmployeePicker(BuildContext context) {
-    final employees = [
-      {'name': 'Nguyễn Văn A', 'dept': 'Phòng Kỹ thuật', 'color': Colors.blue},
-      {'name': 'Trần Thị B', 'dept': 'Phòng Lễ tân', 'color': Colors.purple},
-      {'name': 'Lê Văn C', 'dept': 'Buồng phòng', 'color': Colors.green},
-      {
-        'name': 'Phạm Thị D',
-        'dept': 'Dịch vụ khách hàng',
-        'color': Colors.pink,
-      },
-      {'name': 'Hoàng Văn E', 'dept': 'Phòng Kỹ thuật', 'color': Colors.orange},
-    ];
-
     showModalBottomSheet(
       context: context,
       shape: const RoundedRectangleBorder(
@@ -732,80 +742,72 @@ class _CreateTaskScreenState extends State<CreateTaskScreen> {
                     ],
                   ),
                   const SizedBox(height: 16),
-                  // Search box
-                  TextField(
-                    decoration: InputDecoration(
-                      hintText: 'Tìm kiếm nhân viên...',
-                      hintStyle: TextStyle(color: Colors.grey.shade400),
-                      prefixIcon: Icon(
-                        Icons.search,
-                        color: Colors.grey.shade600,
+                  if (_isLoadingStaff)
+                    const Center(child: CircularProgressIndicator())
+                  else if (_staffUsers.isEmpty)
+                    const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(32),
+                        child: Text('Không có nhân viên nào'),
                       ),
-                      filled: true,
-                      fillColor: Colors.grey.shade100,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide.none,
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 12,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Expanded(
-                    child: ListView.builder(
-                      controller: scrollController,
-                      itemCount: employees.length,
-                      itemBuilder: (context, index) {
-                        final emp = employees[index];
-                        return InkWell(
-                          onTap: () {
-                            setState(() {
-                              _selectedEmployee = emp['name'] as String;
-                            });
-                            Navigator.pop(context);
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 12,
-                              horizontal: 8,
-                            ),
-                            child: Row(
-                              children: [
-                                CircleAvatar(
-                                  radius: 24,
-                                  backgroundColor: (emp['color'] as Color)
-                                      .withOpacity(0.2),
-                                  child: Text(
-                                    (emp['name'] as String)[0],
-                                    style: TextStyle(
-                                      color: emp['color'] as Color,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 18,
+                    )
+                  else
+                    Expanded(
+                      child: ListView.builder(
+                        controller: scrollController,
+                        itemCount: _staffUsers.length,
+                        itemBuilder: (context, index) {
+                          final user = _staffUsers[index] as Map;
+                          final name = user['name'] as String? ?? '';
+                          final dept = user['department'] as String? ?? '';
+                          final userId = user['_id'] as String? ?? '';
+                          final jobTitle = user['jobTitle'] as String? ?? '';
+                          
+                          return InkWell(
+                            onTap: () {
+                              setState(() {
+                                _selectedEmployeeId = userId;
+                                _selectedEmployeeName = name;
+                              });
+                              Navigator.pop(context);
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 12,
+                                horizontal: 8,
+                              ),
+                              child: Row(
+                                children: [
+                                  CircleAvatar(
+                                    radius: 24,
+                                    backgroundColor: Colors.blue.withOpacity(0.2),
+                                    child: Text(
+                                      name.isNotEmpty ? name[0].toUpperCase() : '?',
+                                      style: const TextStyle(
+                                        color: Colors.blue,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 18,
+                                      ),
                                     ),
                                   ),
-                                ),
-                                const SizedBox(width: 16),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        emp['name'] as String,
-                                        style: const TextStyle(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w600,
+                                  const SizedBox(width: 16),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          name,
+                                          style: const TextStyle(
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.w600,
+                                          ),
                                         ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        emp['dept'] as String,
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          color: Colors.grey.shade600,
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          '$jobTitle - $dept',
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            color: Colors.grey.shade600,
                                         ),
                                       ),
                                     ],

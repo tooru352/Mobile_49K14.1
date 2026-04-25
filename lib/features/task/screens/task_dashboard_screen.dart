@@ -7,6 +7,8 @@ import 'package:group2_mobile/features/task/screens/create_task_screen.dart';
 import 'package:group2_mobile/features/task/screens/task_detail_screen.dart';
 import 'package:group2_mobile/features/task/screens/search_screen.dart';
 import '../../../core/services/task_service.dart';
+import '../../../core/services/auth_service.dart';
+import '../../../core/services/notification_service.dart';
 import '../../../core/widgets/main_screen.dart';
 
 class TaskDashboardScreen extends StatefulWidget {
@@ -19,6 +21,8 @@ class _TaskDashboardScreenState extends State<TaskDashboardScreen> {
   List<dynamic> _tasks = [];
   Map<String, dynamic> _stats = {'total': 0, 'inProgress': 0, 'completed': 0, 'urgent': 0};
   bool _isLoading = true;
+  int _pendingCount = 0;
+  int _unreadNotificationCount = 0;
 
   @override
   void initState() {
@@ -30,9 +34,28 @@ class _TaskDashboardScreenState extends State<TaskDashboardScreen> {
     try {
       setState(() => _isLoading = true);
       final res = await TaskService.getTasks();
+      
+      // Load pending tasks count for staff
+      int pendingCount = 0;
+      if (!_isManager()) {
+        try {
+          final pendingTasks = await TaskService.getPendingAcceptanceTasks();
+          pendingCount = pendingTasks.length;
+        } catch (_) {}
+      }
+      
+      // Load unread notification count for everyone
+      int unreadCount = 0;
+      try {
+        final notifRes = await NotificationService.getNotifications();
+        unreadCount = notifRes['unreadCount'] as int? ?? 0;
+      } catch (_) {}
+      
       setState(() {
         _tasks = res['data'] as List? ?? [];
         _stats = res['stats'] as Map<String, dynamic>? ?? _stats;
+        _pendingCount = pendingCount;
+        _unreadNotificationCount = unreadCount;
         _isLoading = false;
       });
     } catch (_) {
@@ -46,6 +69,81 @@ class _TaskDashboardScreenState extends State<TaskDashboardScreen> {
       case 'Cao': return Colors.deepOrange;
       case 'Trung bình': return Colors.orange;
       default: return Colors.blue;
+    }
+  }
+
+  bool _isManager() {
+    final user = AuthService.currentUser;
+    final role = user?['role'] as String? ?? 'staff';
+    return role == 'manager' || role == 'admin';
+  }
+
+  Widget _buildStatsSection() {
+    final isManager = _isManager();
+    
+    if (isManager) {
+      // Manager: Show all 4 stats
+      return Column(
+        children: [
+          Row(children: [
+            Expanded(child: _buildStatCard(
+              context: context,
+              icon: Icons.description_outlined, iconColor: Colors.blue, iconBgColor: Colors.blue.shade50,
+              label: 'Tổng công việc', value: '${_stats['total']}', badge: 'HÔM NAY',
+            )),
+            const SizedBox(width: 12),
+            Expanded(child: GestureDetector(
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const InProgressScreen())),
+              child: _buildStatCard(
+                context: context,
+                icon: Icons.refresh, iconColor: Colors.cyan, iconBgColor: Colors.cyan.shade50,
+                label: 'Đang thực hiện', value: '${_stats['inProgress']}',
+              ),
+            )),
+          ]),
+          const SizedBox(height: 12),
+          Row(children: [
+            Expanded(child: GestureDetector(
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CompletedScreen())),
+              child: _buildStatCard(
+                context: context,
+                icon: Icons.check_circle_outline, iconColor: Colors.green, iconBgColor: Colors.green.shade50,
+                label: 'Hoàn thành', value: '${_stats['completed']}',
+              ),
+            )),
+            const SizedBox(width: 12),
+            Expanded(child: GestureDetector(
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const UrgentScreen())),
+              child: _buildStatCard(
+                context: context,
+                icon: Icons.error_outline, iconColor: Colors.red, iconBgColor: Colors.red.shade50,
+                label: 'Khẩn cấp', value: '${_stats['urgent']}',
+              ),
+            )),
+          ]),
+        ],
+      );
+    } else {
+      // Staff: Show only 2 stats (NO BANNER)
+      return Row(children: [
+        Expanded(child: GestureDetector(
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const InProgressScreen())),
+          child: _buildStatCard(
+            context: context,
+            icon: Icons.refresh, iconColor: Colors.cyan, iconBgColor: Colors.cyan.shade50,
+            label: 'Đang thực hiện', value: '${_stats['inProgress']}',
+          ),
+        )),
+        const SizedBox(width: 12),
+        Expanded(child: GestureDetector(
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CompletedScreen())),
+          child: _buildStatCard(
+            context: context,
+            icon: Icons.check_circle_outline, iconColor: Colors.green, iconBgColor: Colors.green.shade50,
+            label: 'Hoàn thành', value: '${_stats['completed']}',
+          ),
+        )),
+      ]);
     }
   }
 
@@ -71,9 +169,44 @@ class _TaskDashboardScreenState extends State<TaskDashboardScreen> {
           ],
         ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.notifications_outlined, color: Colors.black),
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationScreen())),
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              IconButton(
+                icon: const Icon(Icons.notifications_outlined, color: Colors.black),
+                onPressed: () async {
+                  await Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationScreen()));
+                  _load(); // Reload after returning from notifications
+                },
+              ),
+              // Badge for staff: pending tasks count
+              // Badge for manager: unread notifications count
+              if ((_isManager() && _unreadNotificationCount > 0) || (!_isManager() && _pendingCount > 0))
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: const BoxDecoration(
+                      color: Colors.red,
+                      shape: BoxShape.circle,
+                    ),
+                    constraints: const BoxConstraints(
+                      minWidth: 18,
+                      minHeight: 18,
+                    ),
+                    child: Text(
+                      _isManager() ? '$_unreadNotificationCount' : '$_pendingCount',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+            ],
           ),
           IconButton(
             icon: const Icon(Icons.search, color: Colors.black),
@@ -92,43 +225,8 @@ class _TaskDashboardScreenState extends State<TaskDashboardScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Stats
-                      Row(children: [
-                        Expanded(child: _buildStatCard(
-                          context: context,
-                          icon: Icons.description_outlined, iconColor: Colors.blue, iconBgColor: Colors.blue.shade50,
-                          label: 'Tổng công việc', value: '${_stats['total']}', badge: 'HÔM NAY',
-                        )),
-                        const SizedBox(width: 12),
-                        Expanded(child: GestureDetector(
-                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const InProgressScreen())),
-                          child: _buildStatCard(
-                            context: context,
-                            icon: Icons.refresh, iconColor: Colors.cyan, iconBgColor: Colors.cyan.shade50,
-                            label: 'Đang thực hiện', value: '${_stats['inProgress']}',
-                          ),
-                        )),
-                      ]),
-                      const SizedBox(height: 12),
-                      Row(children: [
-                        Expanded(child: GestureDetector(
-                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CompletedScreen())),
-                          child: _buildStatCard(
-                            context: context,
-                            icon: Icons.check_circle_outline, iconColor: Colors.green, iconBgColor: Colors.green.shade50,
-                            label: 'Hoàn thành', value: '${_stats['completed']}',
-                          ),
-                        )),
-                        const SizedBox(width: 12),
-                        Expanded(child: GestureDetector(
-                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const UrgentScreen())),
-                          child: _buildStatCard(
-                            context: context,
-                            icon: Icons.error_outline, iconColor: Colors.red, iconBgColor: Colors.red.shade50,
-                            label: 'Khẩn cấp', value: '${_stats['urgent']}',
-                          ),
-                        )),
-                      ]),
+                      // Stats - Different for staff and manager
+                      _buildStatsSection(),
                       const SizedBox(height: 24),
                       const Text('DANH SÁCH CÔNG VIỆC',
                           style: TextStyle(color: Colors.grey, fontSize: 13, fontWeight: FontWeight.w600, letterSpacing: 0.5)),
@@ -151,14 +249,14 @@ class _TaskDashboardScreenState extends State<TaskDashboardScreen> {
                 ),
               ),
             ),
-      floatingActionButton: FloatingActionButton(
+      floatingActionButton: _isManager() ? FloatingActionButton(
         onPressed: () async {
           await Navigator.push(context, MaterialPageRoute(builder: (_) => const CreateTaskScreen()));
           _load();
         },
         backgroundColor: Colors.blue,
         child: const Icon(Icons.add, size: 32),
-      ),
+      ) : null,
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
           color: Colors.white,

@@ -33,8 +33,16 @@ const taskSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['pending', 'in_progress', 'completed', 'cancelled'],
-      default: 'in_progress',
+      enum: ['pending_acceptance', 'pending', 'in_progress', 'completed', 'cancelled', 'rejected'],
+      default: 'pending_acceptance',
+    },
+    rejectionReason: {
+      type: String,
+      default: null,
+    },
+    acceptedAt: {
+      type: Date,
+      default: null,
     },
     progress: {
       type: Number,
