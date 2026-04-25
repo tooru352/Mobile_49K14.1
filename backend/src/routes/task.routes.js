@@ -7,7 +7,7 @@ const { protect, requireManager } = require('../middleware/auth.middleware');
 
 router.get('/', protect, getTasks);
 router.get('/:id', protect, getTaskById);
-router.post('/', protect, requireManager, createTask);
+router.post('/', protect, createTask);
 router.patch('/:id', protect, updateTask);
 router.post('/:id/complete', protect, completeTask);
 router.delete('/:id', protect, requireManager, deleteTask);

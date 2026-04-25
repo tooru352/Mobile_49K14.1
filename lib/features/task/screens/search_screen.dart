@@ -102,14 +102,12 @@ class _SearchScreenState extends State<SearchScreen> {
                     final assigneeName = assignee['name'] as String? ?? '';
                     final priority = t['priority'] as String? ?? 'Thấp';
                     final pColor = _priorityColor(priority);
+                    final taskId = t['_id'] as String?;
+                    if (taskId == null) return const SizedBox.shrink();
+                    
                     return GestureDetector(
                       onTap: () => Navigator.push(context, MaterialPageRoute(
-                        builder: (_) => TaskDetailScreen(
-                          title: t['title'] ?? '', priority: priority,
-                          location: t['location'] ?? '', department: t['department'] ?? '',
-                          assignee: assigneeName, startTime: t['deadline'] ?? '',
-                          description: t['description'] ?? '',
-                        ),
+                        builder: (_) => TaskDetailScreen(taskId: taskId),
                       )),
                       child: Container(
                         margin: const EdgeInsets.only(bottom: 12), padding: const EdgeInsets.all(16),

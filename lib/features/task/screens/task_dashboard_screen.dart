@@ -7,6 +7,7 @@ import 'package:group2_mobile/features/task/screens/create_task_screen.dart';
 import 'package:group2_mobile/features/task/screens/task_detail_screen.dart';
 import 'package:group2_mobile/features/task/screens/search_screen.dart';
 import '../../../core/services/task_service.dart';
+import '../../../core/widgets/main_screen.dart';
 
 class TaskDashboardScreen extends StatefulWidget {
   const TaskDashboardScreen({Key? key}) : super(key: key);
@@ -158,6 +159,123 @@ class _TaskDashboardScreenState extends State<TaskDashboardScreen> {
         backgroundColor: Colors.blue,
         child: const Icon(Icons.add, size: 32),
       ),
+      bottomNavigationBar: Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.1),
+              blurRadius: 8,
+              offset: const Offset(0, -2),
+            ),
+          ],
+        ),
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                _buildNavItem(
+                  icon: Icons.home_outlined,
+                  label: 'Trang chủ',
+                  onTap: () {
+                    Navigator.of(context).pushReplacement(
+                      MaterialPageRoute(builder: (_) => const MainScreen(initialIndex: 0)),
+                    );
+                  },
+                ),
+                _buildNavItem(
+                  icon: Icons.chat_bubble_outline,
+                  label: 'Tin nhắn',
+                  badge: '2',
+                  onTap: () {
+                    Navigator.of(context).pushReplacement(
+                      MaterialPageRoute(builder: (_) => const MainScreen(initialIndex: 1)),
+                    );
+                  },
+                ),
+                _buildNavItem(
+                  icon: Icons.calendar_month_outlined,
+                  label: 'Lịch làm',
+                  onTap: () {
+                    Navigator.of(context).pushReplacement(
+                      MaterialPageRoute(builder: (_) => const MainScreen(initialIndex: 2)),
+                    );
+                  },
+                ),
+                _buildNavItem(
+                  icon: Icons.person_outline,
+                  label: 'Tài khoản',
+                  onTap: () {
+                    Navigator.of(context).pushReplacement(
+                      MaterialPageRoute(builder: (_) => const MainScreen(initialIndex: 3)),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNavItem({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+    String? badge,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Icon(icon, color: Colors.grey, size: 24),
+                if (badge != null)
+                  Positioned(
+                    top: -4,
+                    right: -6,
+                    child: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: const BoxDecoration(
+                        color: Colors.red,
+                        shape: BoxShape.circle,
+                      ),
+                      constraints: const BoxConstraints(
+                        minWidth: 16,
+                        minHeight: 16,
+                      ),
+                      child: Text(
+                        badge,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              style: const TextStyle(
+                color: Colors.grey,
+                fontSize: 11,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -192,19 +310,13 @@ class _TaskDashboardScreenState extends State<TaskDashboardScreen> {
     final progress = ((task['progress'] as num?)?.toDouble() ?? 0) / 100;
     final pColor = _priorityColor(priority);
 
+    final taskId = task['_id'] as String?;
+    if (taskId == null) return const SizedBox.shrink();
+    
     return GestureDetector(
       onTap: () => Navigator.push(context, MaterialPageRoute(
-        builder: (_) => TaskDetailScreen(
-          title: task['title'] ?? '',
-          priority: priority,
-          location: task['location'] ?? '',
-          department: task['department'] ?? '',
-          assignee: assigneeName,
-          startTime: task['deadline'] != null
-              ? _formatDate(task['deadline'] as String) : '',
-          description: task['description'] ?? '',
-        ),
-      )),
+        builder: (_) => TaskDetailScreen(taskId: taskId),
+      )).then((_) => _load()),
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.all(16),

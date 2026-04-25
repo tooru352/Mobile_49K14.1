@@ -80,7 +80,7 @@ const createTask = async (req, res, next) => {
       deadline,
       location,
       createdBy: req.user._id,
-      status: 'pending',
+      status: 'in_progress',
     });
 
     // Notify assignee

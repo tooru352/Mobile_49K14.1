@@ -4,6 +4,7 @@ import 'user_management.dart';
 import 'profile_screen.dart';
 import 'change_password_screen.dart';
 import '../../../core/services/auth_service.dart';
+import '../../task/screens/task_dashboard_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -109,9 +110,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 MaterialPageRoute(builder: (_) => const ChangePasswordScreen()),
               ),
             ),
+            const SizedBox(height: 16),
+            _sectionTitle('QUẢN LÝ'),
+            _item(
+              icon: Icons.assignment_outlined,
+              title: 'Quản lý công việc',
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const TaskDashboardScreen()),
+              ),
+            ),
             if (canManage) ...[
-              const SizedBox(height: 16),
-              _sectionTitle('QUẢN LÝ'),
               _item(
                 icon: Icons.badge_outlined,
                 title: 'Quản lý người dùng',

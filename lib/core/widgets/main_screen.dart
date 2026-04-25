@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../features/home/screens/home_screen.dart';
 import '../../features/chat/screens/chat_list_screen.dart';
-import '../../features/task/screens/task_dashboard_screen.dart';
 import '../../features/schedule/screens/schedule_screen.dart';
 import '../../features/auth/screens/setting_screen.dart';
 
@@ -20,7 +19,6 @@ class _MainScreenState extends State<MainScreen> {
   static const _screens = [
     HomeScreen(),
     ChatListScreen(),
-    TaskDashboardScreen(),
     ScheduleScreen(),
     SettingsScreen(),
   ];
@@ -84,11 +82,6 @@ class _MainScreenState extends State<MainScreen> {
             ),
             activeIcon: const Icon(Icons.chat_bubble),
             label: 'Tin nhắn',
-          ),
-          const BottomNavigationBarItem(
-            icon: Icon(Icons.task_outlined),
-            activeIcon: Icon(Icons.task),
-            label: 'Công việc',
           ),
           const BottomNavigationBarItem(
             icon: Icon(Icons.calendar_month_outlined),

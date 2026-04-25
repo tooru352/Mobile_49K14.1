@@ -1,23 +1,12 @@
 import 'package:flutter/material.dart';
+import '../../../core/services/task_service.dart';
 
 class TaskDetailScreen extends StatefulWidget {
-  final String title;
-  final String priority;
-  final String location;
-  final String department;
-  final String assignee;
-  final String startTime;
-  final String description;
+  final String taskId;
 
   const TaskDetailScreen({
     Key? key,
-    required this.title,
-    required this.priority,
-    required this.location,
-    required this.department,
-    required this.assignee,
-    required this.startTime,
-    required this.description,
+    required this.taskId,
   }) : super(key: key);
 
   @override
@@ -25,7 +14,34 @@ class TaskDetailScreen extends StatefulWidget {
 }
 
 class _TaskDetailScreenState extends State<TaskDetailScreen> {
-  double _progress = 0.75;
+  bool _isLoading = true;
+  Map<String, dynamic>? _task;
+  
+  @override
+  void initState() {
+    super.initState();
+    _loadTask();
+  }
+  
+  Future<void> _loadTask() async {
+    try {
+      setState(() => _isLoading = true);
+      final task = await TaskService.getTaskById(widget.taskId);
+      setState(() {
+        _task = task;
+        _isLoading = false;
+      });
+    } catch (e) {
+      setState(() => _isLoading = false);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Lỗi: ${e.toString()}')),
+        );
+      }
+    }
+  }
+  
+  double get _progress => ((_task?['progress'] as num?)?.toDouble() ?? 0) / 100;
 
   String get _progressLabel {
     if (_progress == 0) return 'Chưa bắt đầu';
@@ -36,6 +52,56 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_isLoading) {
+      return Scaffold(
+        backgroundColor: const Color(0xFFF5F5F5),
+        appBar: AppBar(
+          backgroundColor: Colors.white,
+          elevation: 0,
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back, color: Colors.black),
+            onPressed: () => Navigator.pop(context),
+          ),
+          title: const Text(
+            'Chi tiết công việc',
+            style: TextStyle(color: Colors.black, fontSize: 18, fontWeight: FontWeight.bold),
+          ),
+          centerTitle: true,
+        ),
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
+    
+    if (_task == null) {
+      return Scaffold(
+        backgroundColor: const Color(0xFFF5F5F5),
+        appBar: AppBar(
+          backgroundColor: Colors.white,
+          elevation: 0,
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back, color: Colors.black),
+            onPressed: () => Navigator.pop(context),
+          ),
+          title: const Text(
+            'Chi tiết công việc',
+            style: TextStyle(color: Colors.black, fontSize: 18, fontWeight: FontWeight.bold),
+          ),
+          centerTitle: true,
+        ),
+        body: const Center(child: Text('Không tìm thấy công việc')),
+      );
+    }
+    
+    final title = _task!['title'] as String? ?? '';
+    final priority = _task!['priority'] as String? ?? 'Thấp';
+    final department = _task!['department'] as String? ?? '';
+    final description = _task!['description'] as String? ?? '';
+    final location = _task!['location'] as String? ?? '';
+    final assignee = _task!['assignee'] as Map<String, dynamic>?;
+    final assigneeName = assignee?['name'] as String? ?? '';
+    final deadline = _task!['deadline'] as String?;
+    final status = _task!['status'] as String? ?? 'pending';
+    
     return Scaffold(
       backgroundColor: const Color(0xFFF5F5F5),
       appBar: AppBar(
@@ -98,13 +164,13 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                                   decoration: BoxDecoration(
-                                    color: _getPriorityColor(widget.priority).withOpacity(0.1),
+                                    color: _getPriorityColor(priority).withOpacity(0.1),
                                     borderRadius: BorderRadius.circular(6),
                                   ),
                                   child: Text(
-                                    widget.priority,
+                                    priority,
                                     style: TextStyle(
-                                      color: _getPriorityColor(widget.priority),
+                                      color: _getPriorityColor(priority),
                                       fontSize: 11,
                                       fontWeight: FontWeight.bold,
                                     ),
@@ -114,13 +180,13 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                                   decoration: BoxDecoration(
-                                    color: Colors.blue.shade50,
+                                    color: _getStatusColor(status).withOpacity(0.1),
                                     borderRadius: BorderRadius.circular(6),
                                   ),
                                   child: Text(
-                                    'ĐANG XỬ LÝ',
+                                    _getStatusLabel(status),
                                     style: TextStyle(
-                                      color: Colors.blue.shade700,
+                                      color: _getStatusColor(status),
                                       fontSize: 11,
                                       fontWeight: FontWeight.bold,
                                     ),
@@ -130,7 +196,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                             ),
                             const SizedBox(height: 12),
                             Text(
-                              widget.title,
+                              title,
                               style: const TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.bold,
@@ -145,7 +211,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                                 const SizedBox(width: 4),
                                 Expanded(
                                   child: Text(
-                                    widget.location,
+                                    location,
                                     style: TextStyle(
                                       fontSize: 14,
                                       color: Colors.grey.shade600,
@@ -196,19 +262,19 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                   _buildInfoRow(
                     icon: Icons.business_center_outlined,
                     label: 'Bộ phận',
-                    value: widget.department,
+                    value: department,
                   ),
                   const SizedBox(height: 16),
                   _buildInfoRow(
                     icon: Icons.person_outline,
                     label: 'Người thực hiện',
-                    value: widget.assignee,
+                    value: assigneeName,
                   ),
                   const SizedBox(height: 16),
                   _buildInfoRow(
                     icon: Icons.access_time,
-                    label: 'Thời gian bắt đầu',
-                    value: widget.startTime,
+                    label: 'Thời hạn',
+                    value: _formatDeadline(deadline),
                   ),
                 ],
               ),
@@ -311,49 +377,11 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 ],
               ),
               child: Text(
-                widget.description,
+                description,
                 style: TextStyle(
                   fontSize: 15,
                   color: Colors.grey.shade700,
                   height: 1.6,
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 24),
-
-            // Nút hoàn thành
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: SizedBox(
-                width: double.infinity,
-                height: 56,
-                child: ElevatedButton(
-                  onPressed: () {
-                    _showCompleteDialog(context);
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.blue,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    elevation: 0,
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: const [
-                      Icon(Icons.check_circle_outline, size: 24),
-                      SizedBox(width: 8),
-                      Text(
-                        'Hoàn thành công việc',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
                 ),
               ),
             ),
@@ -392,9 +420,46 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       ],
     );
   }
+  
+  String _formatDeadline(String? iso) {
+    if (iso == null) return 'Chưa có';
+    final dt = DateTime.tryParse(iso);
+    if (dt == null) return 'Chưa có';
+    return '${dt.day.toString().padLeft(2,'0')}/${dt.month.toString().padLeft(2,'0')}/${dt.year} ${dt.hour.toString().padLeft(2,'0')}:${dt.minute.toString().padLeft(2,'0')}';
+  }
+  
+  Color _getStatusColor(String status) {
+    switch (status) {
+      case 'completed':
+        return Colors.green;
+      case 'in_progress':
+        return Colors.blue;
+      case 'pending':
+        return Colors.orange;
+      case 'cancelled':
+        return Colors.red;
+      default:
+        return Colors.grey;
+    }
+  }
+  
+  String _getStatusLabel(String status) {
+    switch (status) {
+      case 'completed':
+        return 'HOÀN THÀNH';
+      case 'in_progress':
+        return 'ĐANG XỬ LÝ';
+      case 'pending':
+        return 'CHỜ XỬ LÝ';
+      case 'cancelled':
+        return 'ĐÃ HỦY';
+      default:
+        return 'KHÔNG XÁC ĐỊNH';
+    }
+  }
 
   Color _getPriorityColor(String priority) {
-    switch (widget.priority.toUpperCase()) {
+    switch (priority.toUpperCase()) {
       case 'KHẨN CẤP':
         return Colors.red;
       case 'CAO':

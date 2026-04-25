@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:group2_mobile/features/task/screens/in_progress_screen.dart';
+import '../../../core/services/task_service.dart';
+import '../../../core/services/auth_service.dart';
 
 class CreateTaskScreen extends StatefulWidget {
   const CreateTaskScreen({Key? key}) : super(key: key);
@@ -453,17 +455,58 @@ class _CreateTaskScreenState extends State<CreateTaskScreen> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: ElevatedButton(
-                        onPressed: () {
+                        onPressed: () async {
                           Navigator.pop(dialogContext); // Đóng dialog
-                          Navigator.pop(context); // Đóng trang create task
+                          
+                          // Hiển thị loading
+                          showDialog(
+                            context: context,
+                            barrierDismissible: false,
+                            builder: (BuildContext context) {
+                              return const Center(
+                                child: CircularProgressIndicator(),
+                              );
+                            },
+                          );
 
-                          // Chuyển đến trang InProgressScreen và hiển thị thông báo
-                          Navigator.pushReplacement(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) => const InProgressScreen(),
-                            ),
-                          ).then((_) {
+                          try {
+                            // Lấy user ID hiện tại
+                            final currentUser = AuthService.currentUser;
+                            final userId = currentUser?['_id'] as String?;
+                            
+                            if (userId == null) {
+                              throw Exception('Không tìm thấy thông tin người dùng');
+                            }
+
+                            // Parse datetime từ format "dd/MM/yyyy, HH:mm" sang ISO
+                            final parts = _dateTimeController.text.split(', ');
+                            final dateParts = parts[0].split('/');
+                            final timeParts = parts[1].split(':');
+                            final deadline = DateTime(
+                              int.parse(dateParts[2]), // year
+                              int.parse(dateParts[1]), // month
+                              int.parse(dateParts[0]), // day
+                              int.parse(timeParts[0]), // hour
+                              int.parse(timeParts[1]), // minute
+                            ).toIso8601String();
+
+                            // Gọi API tạo task
+                            await TaskService.createTask(
+                              title: _taskNameController.text,
+                              description: _descriptionController.text,
+                              department: _selectedDepartment ?? '',
+                              assigneeId: userId, // Sử dụng user ID thực
+                              priority: _selectedPriority,
+                              deadline: deadline,
+                            );
+
+                            // Đóng loading dialog
+                            if (!mounted) return;
+                            Navigator.pop(context);
+                            
+                            // Đóng trang create task và trả về true để báo đã tạo thành công
+                            Navigator.pop(context, true);
+
                             // Hiển thị thông báo thành công
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
@@ -475,7 +518,7 @@ class _CreateTaskScreenState extends State<CreateTaskScreen> {
                                     ),
                                     SizedBox(width: 12),
                                     Text(
-                                      'Tạo mới thành công',
+                                      'Tạo công việc thành công',
                                       style: TextStyle(
                                         fontSize: 15,
                                         fontWeight: FontWeight.w500,
@@ -492,7 +535,21 @@ class _CreateTaskScreenState extends State<CreateTaskScreen> {
                                 duration: const Duration(seconds: 2),
                               ),
                             );
-                          });
+                          } catch (e) {
+                            // Đóng loading dialog
+                            if (!mounted) return;
+                            Navigator.pop(context);
+                            
+                            // Hiển thị lỗi
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Lỗi: ${e.toString()}'),
+                                backgroundColor: Colors.red,
+                                behavior: SnackBarBehavior.floating,
+                                margin: const EdgeInsets.all(16),
+                              ),
+                            );
+                          }
                         },
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.green,
