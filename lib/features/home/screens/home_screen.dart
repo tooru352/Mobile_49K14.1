@@ -6,15 +6,16 @@ import '../../../features/post/models/post_model.dart';
 import '../../../features/post/screens/create_post_screen.dart';
 import '../../../core/services/post_service.dart';
 import '../../../core/services/auth_service.dart';
+import '../../../core/services/navigation_service.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
   @override
-  State<HomeScreen> createState() => _HomeScreenState();
+  State<HomeScreen> createState() => HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class HomeScreenState extends State<HomeScreen> {
   bool _isSearching = false;
   String _searchQuery = '';
   final TextEditingController _searchController = TextEditingController();
@@ -22,6 +23,11 @@ class _HomeScreenState extends State<HomeScreen> {
   List<PostData> _posts = [];
   bool _isLoading = true;
   String? _error;
+
+  // ScrollController để scroll đến bài viết cụ thể
+  final ScrollController _scrollController = ScrollController();
+  // GlobalKey cho từng PostCard để tính vị trí
+  final Map<String, GlobalKey> _postKeys = {};
 
   // Track avatar để rebuild StoryInput khi avatar thay đổi
   String? _cachedAvatar;
@@ -45,11 +51,97 @@ class _HomeScreenState extends State<HomeScreen> {
       _cachedAvatar = newAvatar;
       if (mounted) setState(() {});
     }
+    // Scroll đến bài viết nếu có pending
+    _checkPendingScroll();
+  }
+
+  void _checkPendingScroll() {
+    final postId = NavigationService.pendingScrollToPostId;
+    if (postId == null) return;
+    NavigationService.pendingScrollToPostId = null;
+    Future.delayed(const Duration(milliseconds: 500), () {
+      scrollToPost(postId);
+    });
+  }
+
+  /// Public method — được gọi từ MainScreen sau khi navigate về tab Home
+  void scrollToPost(String postId) {
+    final index = _posts.indexWhere((p) => p.id == postId);
+    if (index != -1) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToIndex(postId, index));
+    } else {
+      _waitAndScroll(postId, retries: 15);
+    }
+  }
+
+  void _waitAndScroll(String postId, {int retries = 15}) {
+    if (!mounted || retries <= 0) return;
+    final index = _posts.indexWhere((p) => p.id == postId);
+    if (index != -1) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToIndex(postId, index));
+      return;
+    }
+    Future.delayed(const Duration(milliseconds: 300), () {
+      _waitAndScroll(postId, retries: retries - 1);
+    });
+  }
+
+  Future<void> _scrollToIndex(String postId, int index) async {
+    if (!mounted || !_scrollController.hasClients) return;
+
+    // Thử ensureVisible nếu widget đã trong viewport
+    final key = _postKeys[postId];
+    if (key?.currentContext != null) {
+      await Scrollable.ensureVisible(
+        key!.currentContext!,
+        duration: const Duration(milliseconds: 500),
+        curve: Curves.easeInOut,
+        alignment: 0.0,
+      );
+      return;
+    }
+
+    // Widget chưa render — scroll từng bước nhỏ để force ListView render item đó
+    final maxExtent = _scrollController.position.maxScrollExtent;
+    const step = 500.0;
+    double current = _scrollController.offset;
+
+    while (mounted && _scrollController.hasClients) {
+      final k = _postKeys[postId];
+      if (k?.currentContext != null) {
+        await Scrollable.ensureVisible(
+          k!.currentContext!,
+          duration: const Duration(milliseconds: 400),
+          curve: Curves.easeInOut,
+          alignment: 0.0,
+        );
+        return;
+      }
+      if (current >= maxExtent) break;
+      current = (current + step).clamp(0.0, maxExtent);
+      await _scrollController.animateTo(
+        current,
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.linear,
+      );
+    }
+
+    // Lần cuối thử ensureVisible
+    final k = _postKeys[postId];
+    if (k?.currentContext != null) {
+      Scrollable.ensureVisible(
+        k!.currentContext!,
+        duration: const Duration(milliseconds: 400),
+        curve: Curves.easeInOut,
+        alignment: 0.0,
+      );
+    }
   }
 
   @override
   void dispose() {
     _searchController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -358,6 +450,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return RefreshIndicator(
       onRefresh: _loadPosts,
       child: ListView(
+        controller: _scrollController,
         children: [
           if (!_isSearching) StoryInput(key: ValueKey(AuthService.currentUser?['avatarUrl']), onTap: _openCreatePost),
           if (posts.isEmpty)
@@ -378,12 +471,16 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             )
           else
-            ...posts.map((post) => PostCard(
-                  post: post,
-                  onEdit: () => _openEditPost(post),
-                  onDelete: () => _deletePost(post),
-                  onReload: _loadPosts,
-                )),
+            ...posts.map((post) {
+              final key = _postKeys.putIfAbsent(post.id ?? '', () => GlobalKey());
+              return PostCard(
+                key: key,
+                post: post,
+                onEdit: () => _openEditPost(post),
+                onDelete: () => _deletePost(post),
+                onReload: _loadPosts,
+              );
+            }),
         ],
       ),
     );

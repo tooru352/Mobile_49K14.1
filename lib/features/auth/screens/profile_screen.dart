@@ -119,10 +119,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
       String? uploadedUrl;
       if (_hasNewAvatar) {
         if (kIsWeb) {
-          uploadedUrl = await UploadService.uploadImageBytes(
+          uploadedUrl = await UploadService.uploadAvatarBytes(
               _pickedBytes!, _pickedFileName ?? 'avatar.jpg');
         } else {
-          uploadedUrl = await UploadService.uploadImage(_pickedFile!);
+          uploadedUrl = await UploadService.uploadAvatar(_pickedFile!);
         }
         if (uploadedUrl == null) throw Exception('Không thể tải ảnh lên server');
       }

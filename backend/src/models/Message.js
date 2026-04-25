@@ -18,8 +18,16 @@ const messageSchema = new mongoose.Schema(
     },
     type: {
       type: String,
-      enum: ['text', 'image'],
+      enum: ['text', 'image', 'post_share'],
       default: 'text',
+    },
+    // Dữ liệu bài viết khi type = 'post_share'
+    postData: {
+      postId: { type: String, default: null },
+      content: { type: String, default: '' },
+      authorName: { type: String, default: '' },
+      authorAvatar: { type: String, default: null },
+      imagePath: { type: String, default: null },
     },
     // 'normal' | 'recalled' | 'deleted_for_me'
     status: {

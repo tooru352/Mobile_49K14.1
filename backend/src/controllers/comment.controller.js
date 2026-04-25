@@ -1,6 +1,7 @@
 const Comment = require('../models/Comment');
 const Post = require('../models/Post');
 const Notification = require('../models/Notification');
+const { uploadToCloudinary } = require('../middleware/upload.middleware');
 
 // GET /api/posts/:postId/comments
 const getComments = async (req, res, next) => {
@@ -47,6 +48,15 @@ const getComments = async (req, res, next) => {
 const createComment = async (req, res, next) => {
   try {
     const { content, parentComment } = req.body;
+    let imagePath = null;
+    if (req.file) {
+      imagePath = await uploadToCloudinary(req.file.buffer, 'fourpoint/comments');
+    }
+
+    // Phải có content hoặc ảnh
+    if (!content && !imagePath) {
+      return res.status(400).json({ success: false, message: 'Comment must have content or image' });
+    }
 
     const post = await Post.findOne({ _id: req.params.postId, isDeleted: false });
     if (!post) {
@@ -56,7 +66,8 @@ const createComment = async (req, res, next) => {
     const comment = await Comment.create({
       post: req.params.postId,
       author: req.user._id,
-      content,
+      content: content || '',
+      imagePath,
       parentComment: parentComment || null,
     });
 
@@ -65,11 +76,12 @@ const createComment = async (req, res, next) => {
 
     // Notify post author
     if (post.author.toString() !== req.user._id.toString()) {
+      const preview = content ? `"${content.substring(0, 50)}"` : '[hình ảnh]';
       await Notification.create({
         recipient: post.author,
         sender: req.user._id,
         type: 'comment_post',
-        message: `${req.user.name} đã bình luận: "${content.substring(0, 50)}"`,
+        message: `${req.user.name} đã bình luận: ${preview}`,
         refModel: 'Post',
         refId: post._id,
       });
@@ -159,7 +171,7 @@ const toggleCommentLike = async (req, res, next) => {
     }
 
     const userId = req.user._id;
-    const alreadyLiked = comment.likes.includes(userId);
+    const alreadyLiked = comment.likes.some(id => id.toString() === userId.toString());
 
     if (alreadyLiked) {
       comment.likes.pull(userId);
@@ -178,10 +190,35 @@ const toggleCommentLike = async (req, res, next) => {
     }
 
     await comment.save();
-    res.json({ success: true, liked: !alreadyLiked, likeCount: comment.likes.length });
+    await comment.populate('likes', 'name avatarUrl jobTitle department');
+
+    res.json({
+      success: true,
+      liked: !alreadyLiked,
+      likeCount: comment.likes.length,
+      likes: comment.likes,
+    });
   } catch (error) {
     next(error);
   }
 };
 
-module.exports = { getComments, createComment, updateComment, deleteComment, toggleCommentLike };
+// GET /api/posts/:postId/comments/:commentId/likes
+const getCommentLikes = async (req, res, next) => {
+  try {
+    const comment = await Comment.findOne({
+      _id: req.params.commentId,
+      isDeleted: false,
+    }).populate('likes', 'name avatarUrl jobTitle department');
+
+    if (!comment) {
+      return res.status(404).json({ success: false, message: 'Comment not found' });
+    }
+
+    res.json({ success: true, data: comment.likes });
+  } catch (error) {
+    next(error);
+  }
+};
+
+module.exports = { getComments, createComment, updateComment, deleteComment, toggleCommentLike, getCommentLikes };

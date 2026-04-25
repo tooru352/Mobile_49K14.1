@@ -84,7 +84,7 @@ const getMessages = async (req, res, next) => {
 // POST /api/chats/conversations/:id/messages
 const sendMessage = async (req, res, next) => {
   try {
-    const { content, type = 'text' } = req.body;
+    const { content, type = 'text', postData } = req.body;
 
     const conversation = await Conversation.findById(req.params.id);
     if (!conversation) {
@@ -95,12 +95,19 @@ const sendMessage = async (req, res, next) => {
       return res.status(403).json({ success: false, message: 'Not authorized' });
     }
 
-    const message = await Message.create({
+    const messageData = {
       conversation: req.params.id,
       sender: req.user._id,
-      content,
+      content: content || '',
       type,
-    });
+    };
+
+    // Nếu là chia sẻ bài viết, lưu thêm postData
+    if (type === 'post_share' && postData) {
+      messageData.postData = postData;
+    }
+
+    const message = await Message.create(messageData);
 
     // Update conversation's lastMessage
     conversation.lastMessage = message._id;

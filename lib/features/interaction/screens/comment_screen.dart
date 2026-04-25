@@ -1,9 +1,15 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import '../../../features/post/models/post_model.dart';
 import '../models/comment_model.dart';
 import '../widgets/comment_tile.dart';
 import '../../../core/services/post_service.dart';
 import '../../../core/services/auth_service.dart';
+import '../../../core/services/api_client.dart';
+import '../../../core/services/user_service.dart';
+import 'comment_likes_screen.dart';
 
 class CommentScreen extends StatefulWidget {
   final PostData post;
@@ -20,25 +26,134 @@ class _CommentScreenState extends State<CommentScreen> {
   List<CommentModel> _comments = [];
   bool _isLoading = true;
   bool _isSending = false;
+  bool _showEmoji = false;
+  File? _selectedImage;
+  final ImagePicker _picker = ImagePicker();
+
+  // Mention (@) state
+  List<Map<String, dynamic>> _allUsers = [];
+  List<Map<String, dynamic>> _mentionSuggestions = [];
+  bool _showMentions = false;
+  int _mentionStartIndex = -1;
 
   // Thông tin user hiện tại
   String _myName = '';
   String _myInitials = 'NM';
   String? _myId;
+  String? _myAvatarUrl;
 
   @override
   void initState() {
     super.initState();
     _loadCurrentUser();
     _loadComments();
+    _loadUsers();
+    _controller.addListener(_onTextChanged);
   }
 
   @override
   void dispose() {
+    _controller.removeListener(_onTextChanged);
     _controller.dispose();
     _focusNode.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickImage() async {
+    final picked = await _picker.pickImage(source: ImageSource.gallery, imageQuality: 80);
+    if (picked != null) {
+      setState(() {
+        _selectedImage = File(picked.path);
+        _showEmoji = false;
+      });
+    }
+  }
+
+  void _toggleEmoji() {
+    _focusNode.unfocus();
+    setState(() => _showEmoji = !_showEmoji);
+  }
+
+  Future<void> _loadUsers() async {
+    try {
+      final data = await UserService.getUsers();
+      setState(() {
+        _allUsers = data
+            .map((u) => u as Map<String, dynamic>)
+            .where((u) => u['_id'] != _myId) // loại bỏ chính mình
+            .toList();
+      });
+    } catch (_) {}
+  }
+
+  void _onTextChanged() {
+    final text = _controller.text;
+    final cursor = _controller.selection.baseOffset;
+    if (cursor < 0) return;
+
+    // Tìm vị trí @ gần nhất trước con trỏ
+    final textBeforeCursor = text.substring(0, cursor);
+    final atIndex = textBeforeCursor.lastIndexOf('@');
+
+    if (atIndex == -1) {
+      _hideMentions();
+      return;
+    }
+
+    // Kiểm tra ký tự trước @ phải là khoảng trắng hoặc đầu chuỗi
+    if (atIndex > 0 && text[atIndex - 1] != ' ' && text[atIndex - 1] != '\n') {
+      _hideMentions();
+      return;
+    }
+
+    final query = textBeforeCursor.substring(atIndex + 1).toLowerCase();
+
+    // Nếu query có khoảng trắng → không phải mention nữa
+    if (query.contains(' ') && query.trim().split(' ').length > 3) {
+      _hideMentions();
+      return;
+    }
+
+    final filtered = _allUsers.where((u) {
+      final name = (u['name'] as String? ?? '').toLowerCase();
+      return name.contains(query);
+    }).toList();
+
+    setState(() {
+      _mentionStartIndex = atIndex;
+      _mentionSuggestions = filtered;
+      _showMentions = filtered.isNotEmpty;
+    });
+  }
+
+  void _hideMentions() {
+    if (_showMentions) {
+      setState(() {
+        _showMentions = false;
+        _mentionSuggestions = [];
+        _mentionStartIndex = -1;
+      });
+    }
+  }
+
+  void _selectMention(Map<String, dynamic> user) {
+    final name = user['name'] as String? ?? '';
+    final text = _controller.text;
+    final cursor = _controller.selection.baseOffset;
+
+    // Thay thế từ vị trí @ đến con trỏ bằng @Tên
+    final before = text.substring(0, _mentionStartIndex);
+    final after = text.substring(cursor);
+    final newText = '$before@$name $after';
+    final newCursor = before.length + name.length + 2; // +2 cho @ và space
+
+    _controller.value = TextEditingValue(
+      text: newText,
+      selection: TextSelection.collapsed(offset: newCursor),
+    );
+    _hideMentions();
+    _focusNode.requestFocus();
   }
 
   Future<void> _loadCurrentUser() async {
@@ -48,6 +163,7 @@ class _CommentScreenState extends State<CommentScreen> {
         setState(() {
           _myName = user['name'] as String? ?? '';
           _myId = user['_id'] as String?;
+          _myAvatarUrl = user['avatarUrl'] as String?;
           _myInitials = _myName.isNotEmpty
               ? _myName.trim().split(' ').map((w) => w[0]).take(2).join().toUpperCase()
               : 'NM';
@@ -82,11 +198,13 @@ class _CommentScreenState extends State<CommentScreen> {
 
     return CommentModel(
       id: c['_id'] as String? ?? '',
+      postId: widget.post.id ?? '',
       authorName: name,
       authorInitials: initials,
       avatarColorValue: _colorFromId(authorId),
       avatarUrl: author['avatarUrl'] as String?,
       content: c['content'] as String? ?? '',
+      imagePath: c['imagePath'] as String?,
       timeAgo: _timeAgo(c['createdAt'] as String?),
       createdAt: c['createdAt'] as String?,
       isOwner: authorId == _myId,
@@ -122,7 +240,7 @@ class _CommentScreenState extends State<CommentScreen> {
 
   Future<void> _submitComment() async {
     final text = _controller.text.trim();
-    if (text.isEmpty || widget.post.id == null || _isSending) return;
+    if ((text.isEmpty && _selectedImage == null) || widget.post.id == null || _isSending) return;
 
     setState(() => _isSending = true);
     try {
@@ -131,9 +249,15 @@ class _CommentScreenState extends State<CommentScreen> {
         widget.post.id!,
         content,
         parentComment: _replyingTo?.id,
+        imagePath: _selectedImage?.path,
       );
       _controller.clear();
-      setState(() { _replyingTo = null; _isSending = false; });
+      setState(() {
+        _replyingTo = null;
+        _isSending = false;
+        _selectedImage = null;
+        _showEmoji = false;
+      });
       _focusNode.unfocus();
       await _loadComments();
       // Scroll xuống cuối
@@ -235,6 +359,12 @@ class _CommentScreenState extends State<CommentScreen> {
                                   onDelete: () => _deleteComment(c.id),
                                   onEdit: () => _editComment(c),
                                   onLike: () => _likeComment(c),
+                                  onShowLikes: c.likes > 0 ? () => Navigator.push(context,
+                                    MaterialPageRoute(builder: (_) => CommentLikesScreen(
+                                      postId: widget.post.id ?? '',
+                                      commentId: c.id,
+                                      totalLikes: c.likes,
+                                    ))) : null,
                                 ),
                                 ...c.replies.map((r) => CommentTile(
                                   comment: r, isReply: true,
@@ -242,6 +372,12 @@ class _CommentScreenState extends State<CommentScreen> {
                                   onDelete: () => _deleteComment(r.id, parentId: c.id),
                                   onEdit: () => _editComment(r),
                                   onLike: () => _likeComment(r),
+                                  onShowLikes: r.likes > 0 ? () => Navigator.push(context,
+                                    MaterialPageRoute(builder: (_) => CommentLikesScreen(
+                                      postId: widget.post.id ?? '',
+                                      commentId: r.id,
+                                      totalLikes: r.likes,
+                                    ))) : null,
                                 )),
                                 const SizedBox(height: 8),
                               ],
@@ -267,6 +403,58 @@ class _CommentScreenState extends State<CommentScreen> {
             ]),
           ),
 
+        // Mention suggestions
+        if (_showMentions)
+          Container(
+            constraints: const BoxConstraints(maxHeight: 200),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              border: Border(top: BorderSide(color: Colors.grey[200]!)),
+              boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.08), blurRadius: 8, offset: const Offset(0, -2))],
+            ),
+            child: ListView.builder(
+              shrinkWrap: true,
+              padding: EdgeInsets.zero,
+              itemCount: _mentionSuggestions.length,
+              itemBuilder: (_, i) {
+                final u = _mentionSuggestions[i];
+                final name = u['name'] as String? ?? '';
+                final jobTitle = u['jobTitle'] as String? ?? u['department'] as String? ?? '';
+                final avatarUrl = u['avatarUrl'] as String?;
+                final initials = name.isNotEmpty
+                    ? name.trim().split(' ').map((w) => w[0]).take(2).join().toUpperCase()
+                    : '?';
+                return InkWell(
+                  onTap: () => _selectMention(u),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    child: Row(children: [
+                      CircleAvatar(
+                        radius: 18,
+                        backgroundColor: const Color(0xFF1565C0),
+                        backgroundImage: avatarUrl != null
+                            ? NetworkImage(ApiClient.resolveUrl(avatarUrl)) : null,
+                        child: avatarUrl == null
+                            ? Text(initials, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold))
+                            : null,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                          if (jobTitle.isNotEmpty)
+                            Text(jobTitle, style: TextStyle(color: Colors.grey[500], fontSize: 12)),
+                        ],
+                      )),
+                      const Icon(Icons.alternate_email, size: 16, color: Color(0xFF1565C0)),
+                    ]),
+                  ),
+                );
+              },
+            ),
+          ),
+
         // Input bar
         Container(
           decoration: BoxDecoration(
@@ -274,46 +462,137 @@ class _CommentScreenState extends State<CommentScreen> {
               border: Border(top: BorderSide(color: Colors.grey[200]!)),
               boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 4)]),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Row(children: [
-            CircleAvatar(
-              backgroundColor: const Color(0xFF1565C0),
-              radius: 18,
-              child: Text(_myInitials,
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11)),
-            ),
-            const SizedBox(width: 8),
-            Expanded(child: TextField(
-              controller: _controller,
-              focusNode: _focusNode,
-              maxLines: null,
-              decoration: InputDecoration(
-                hintText: _replyingTo != null
-                    ? 'Trả lời ${_replyingTo!.authorName}...'
-                    : 'Viết bình luận...',
-                hintStyle: TextStyle(color: Colors.grey[400], fontSize: 14),
-                border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
-                filled: true, fillColor: Colors.grey[100],
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              ),
-            )),
-            const SizedBox(width: 8),
-            GestureDetector(
-              onTap: _isSending ? null : _submitComment,
-              child: Container(
-                width: 40, height: 40,
-                decoration: BoxDecoration(
-                  color: _isSending ? Colors.grey : const Color(0xFF1565C0),
-                  shape: BoxShape.circle,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Preview ảnh đã chọn
+              if (_selectedImage != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Stack(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Image.file(_selectedImage!, height: 120, fit: BoxFit.cover),
+                      ),
+                      Positioned(
+                        top: 4, right: 4,
+                        child: GestureDetector(
+                          onTap: () => setState(() => _selectedImage = null),
+                          child: Container(
+                            decoration: const BoxDecoration(
+                              color: Colors.black54, shape: BoxShape.circle),
+                            child: const Icon(Icons.close, color: Colors.white, size: 18),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                child: _isSending
-                    ? const Padding(padding: EdgeInsets.all(10),
-                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                    : const Icon(Icons.send, color: Colors.white, size: 18),
+              Row(children: [
+                CircleAvatar(
+                  backgroundColor: const Color(0xFF1565C0),
+                  radius: 18,
+                  backgroundImage: _myAvatarUrl != null
+                      ? NetworkImage(ApiClient.resolveUrl(_myAvatarUrl!))
+                      : null,
+                  child: _myAvatarUrl == null
+                      ? Text(_myInitials,
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11))
+                      : null,
+                ),
+                const SizedBox(width: 8),
+                Expanded(child: TextField(
+                  controller: _controller,
+                  focusNode: _focusNode,
+                  maxLines: null,
+                  onTap: () => setState(() => _showEmoji = false),
+                  decoration: InputDecoration(
+                    hintText: _replyingTo != null
+                        ? 'Trả lời ${_replyingTo!.authorName}...'
+                        : 'Viết bình luận...',
+                    hintStyle: TextStyle(color: Colors.grey[400], fontSize: 14),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
+                    filled: true, fillColor: Colors.grey[100],
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    suffixIcon: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // Nút emoji
+                        GestureDetector(
+                          onTap: _toggleEmoji,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            child: Icon(
+                              _showEmoji ? Icons.keyboard : Icons.emoji_emotions_outlined,
+                              color: Colors.grey[500], size: 22,
+                            ),
+                          ),
+                        ),
+                        // Nút chọn ảnh
+                        GestureDetector(
+                          onTap: _pickImage,
+                          child: Padding(
+                            padding: const EdgeInsets.only(right: 10, left: 2),
+                            child: Icon(Icons.image_outlined, color: Colors.grey[500], size: 22),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                )),
+                const SizedBox(width: 8),
+                GestureDetector(
+                  onTap: _isSending ? null : _submitComment,
+                  child: Container(
+                    width: 40, height: 40,
+                    decoration: BoxDecoration(
+                      color: (_isSending || (_controller.text.trim().isEmpty && _selectedImage == null))
+                          ? Colors.grey[300]
+                          : const Color(0xFF1565C0),
+                      shape: BoxShape.circle,
+                    ),
+                    child: _isSending
+                        ? const Padding(padding: EdgeInsets.all(10),
+                            child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                        : const Icon(Icons.send, color: Colors.white, size: 18),
+                  ),
+                ),
+              ]),
+            ],
+          ),
+        ),
+
+        // Emoji picker
+        if (_showEmoji)
+          SizedBox(
+            height: 280,
+            child: EmojiPicker(
+              onEmojiSelected: (_, emoji) {
+                final text = _controller.text;
+                final sel = _controller.selection;
+                final newText = text.replaceRange(
+                  sel.start < 0 ? text.length : sel.start,
+                  sel.end < 0 ? text.length : sel.end,
+                  emoji.emoji,
+                );
+                _controller.value = TextEditingValue(
+                  text: newText,
+                  selection: TextSelection.collapsed(
+                    offset: (sel.start < 0 ? text.length : sel.start) + emoji.emoji.length,
+                  ),
+                );
+              },
+              config: const Config(
+                height: 280,
+                emojiViewConfig: EmojiViewConfig(columns: 8),
+                categoryViewConfig: CategoryViewConfig(
+                  initCategory: Category.SMILEYS,
+                ),
               ),
             ),
-          ]),
-        ),
+          ),
         const SizedBox(height: 8),
       ]),
     );

@@ -4,6 +4,7 @@ import '../../features/chat/screens/chat_list_screen.dart';
 import '../../features/task/screens/task_dashboard_screen.dart';
 import '../../features/schedule/screens/schedule_screen.dart';
 import '../../features/auth/screens/setting_screen.dart';
+import '../services/navigation_service.dart';
 
 class MainScreen extends StatefulWidget {
   final int initialIndex;
@@ -17,19 +18,23 @@ class _MainScreenState extends State<MainScreen> {
   late int _currentIndex;
   int _prevIndex = 0;
 
-  static const _screens = [
-    HomeScreen(),
-    ChatListScreen(),
-    TaskDashboardScreen(),
-    ScheduleScreen(),
-    SettingsScreen(),
-  ];
+  // Key để gọi method trên HomeScreen
+  final GlobalKey<HomeScreenState> _homeKey = GlobalKey<HomeScreenState>();
 
   @override
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex;
     _prevIndex = widget.initialIndex;
+
+    // Nếu có pending scroll khi vừa vào MainScreen → trigger sau khi build
+    if (NavigationService.pendingScrollToPostId != null) {
+      final postId = NavigationService.pendingScrollToPostId!;
+      NavigationService.pendingScrollToPostId = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _homeKey.currentState?.scrollToPost(postId);
+      });
+    }
   }
 
   void _onTabTap(int index) {
@@ -44,7 +49,13 @@ class _MainScreenState extends State<MainScreen> {
     return Scaffold(
       body: IndexedStack(
         index: _currentIndex,
-        children: _screens,
+        children: [
+          HomeScreen(key: _homeKey),
+          const ChatListScreen(),
+          const TaskDashboardScreen(),
+          const ScheduleScreen(),
+          const SettingsScreen(),
+        ],
       ),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _currentIndex,

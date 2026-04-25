@@ -111,23 +111,37 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
     final senderId = sender['_id'] as String? ?? '';
     final content = m['content'] as String? ?? '';
     final msgType = m['type'] as String? ?? 'text';
-    final isImage = msgType == 'image' ||
-        (content.startsWith('/uploads/') &&
-            (content.endsWith('.jpg') ||
-                content.endsWith('.jpeg') ||
-                content.endsWith('.png') ||
-                content.endsWith('.gif') ||
-                content.endsWith('.webp')));
+
+    // Xác định loại tin nhắn
+    MessageType type;
+    PostShareData? postShareData;
+
+    if (msgType == 'post_share') {
+      type = MessageType.postShare;
+      final pd = m['postData'] as Map<String, dynamic>?;
+      if (pd != null) postShareData = PostShareData.fromMap(pd);
+    } else {
+      final isImage = msgType == 'image' ||
+          (content.startsWith('/uploads/') &&
+              (content.endsWith('.jpg') ||
+                  content.endsWith('.jpeg') ||
+                  content.endsWith('.png') ||
+                  content.endsWith('.gif') ||
+                  content.endsWith('.webp')));
+      type = isImage ? MessageType.image : MessageType.text;
+    }
+
     return MessageModel(
       id: m['_id'] as String? ?? '',
       content: content,
       isMine: senderId == _myId,
       time: DateTime.tryParse(m['createdAt'] as String? ?? '') ?? DateTime.now(),
-      type: isImage ? MessageType.image : MessageType.text,
+      type: type,
       status: m['status'] == 'recalled'
           ? MessageStatus.recalled
           : MessageStatus.normal,
       isEdited: m['isEdited'] as bool? ?? false,
+      postShareData: postShareData,
     );
   }
 
@@ -148,6 +162,23 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
     setState(() => _isSending = true);
     try {
       await ChatService.sendMessage(_conversationId!, text);
+      await _loadMessages();
+    } catch (_) {
+    } finally {
+      setState(() => _isSending = false);
+    }
+  }
+
+  Future<void> _handleSendPostShare(Map<String, dynamic> postData, String message) async {
+    if (_isSending || _conversationId == null) return;
+    setState(() => _isSending = true);
+    try {
+      await ChatService.sendMessage(
+        _conversationId!,
+        message,
+        type: 'post_share',
+        postData: postData,
+      );
       await _loadMessages();
     } catch (_) {
     } finally {
@@ -474,6 +505,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
             editingText: _editingMessage?.content,
             onEditConfirm: _handleEditConfirm,
             onEditCancel: _handleEditCancel,
+            onSendPostShare: _handleSendPostShare,
           ),
         ],
       ),

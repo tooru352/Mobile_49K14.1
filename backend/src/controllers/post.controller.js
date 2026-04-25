@@ -1,5 +1,6 @@
 const Post = require('../models/Post');
 const Notification = require('../models/Notification');
+const { uploadToCloudinary } = require('../middleware/upload.middleware');
 
 // GET /api/posts
 const getPosts = async (req, res, next) => {
@@ -91,7 +92,10 @@ const getPostById = async (req, res, next) => {
 const createPost = async (req, res, next) => {
   try {
     const { title, content, emotion, audience, taggedUsers, sharedFrom, imagePath: bodyImagePath } = req.body;
-    const imagePath = req.file ? `/uploads/${req.file.filename}` : (bodyImagePath || null);
+    let imagePath = bodyImagePath || null;
+    if (req.file) {
+      imagePath = await uploadToCloudinary(req.file.buffer, 'fourpoint/posts');
+    }
 
     // taggedUsers có thể là array hoặc JSON string — xử lý cả hai
     let parsedTaggedUsers = [];
@@ -172,7 +176,7 @@ const updatePost = async (req, res, next) => {
         post.taggedUsers = taggedUsers;
       }
     }
-    if (req.file) post.imagePath = `/uploads/${req.file.filename}`;
+    if (req.file) post.imagePath = await uploadToCloudinary(req.file.buffer, 'fourpoint/posts');
 
     await post.save();
     await post.populate('author', 'name avatarUrl department jobTitle');
@@ -212,7 +216,7 @@ const toggleLike = async (req, res, next) => {
     }
 
     const userId = req.user._id;
-    const alreadyLiked = post.likes.includes(userId);
+    const alreadyLiked = post.likes.some(id => id.toString() === userId.toString());
 
     if (alreadyLiked) {
       post.likes.pull(userId);
@@ -232,7 +236,16 @@ const toggleLike = async (req, res, next) => {
     }
 
     await post.save();
-    res.json({ success: true, liked: !alreadyLiked, likeCount: post.likes.length });
+
+    // Populate danh sách likes với thông tin user mới nhất (bao gồm avatarUrl)
+    await post.populate('likes', 'name avatarUrl jobTitle department');
+
+    res.json({
+      success: true,
+      liked: !alreadyLiked,
+      likeCount: post.likes.length,
+      likes: post.likes, // trả về danh sách đầy đủ với avatar đồng bộ
+    });
   } catch (error) {
     next(error);
   }

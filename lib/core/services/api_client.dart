@@ -106,6 +106,25 @@ class ApiClient {
     return _handle(res);
   }
 
+  /// Upload multipart form (dùng cho comment/post có ảnh)
+  static Future<Map<String, dynamic>> multipartPost(
+    String path, {
+    Map<String, String> fields = const {},
+    String? filePath,
+    String fileField = 'image',
+  }) async {
+    final token = await getToken();
+    final request = http.MultipartRequest('POST', Uri.parse('$baseUrl$path'));
+    if (token != null) request.headers['Authorization'] = 'Bearer $token';
+    request.fields.addAll(fields);
+    if (filePath != null) {
+      request.files.add(await http.MultipartFile.fromPath(fileField, filePath));
+    }
+    final streamed = await request.send();
+    final res = await http.Response.fromStream(streamed);
+    return _handle(res);
+  }
+
   // ── Response handler ──────────────────────────────────────────────────────────
   static Map<String, dynamic> _handle(http.Response res) {
     final bodyStr = utf8.decode(res.bodyBytes).trim();

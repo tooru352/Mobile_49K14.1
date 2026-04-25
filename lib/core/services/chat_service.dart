@@ -31,9 +31,14 @@ class ChatService {
   }
 
   static Future<Map<String, dynamic>> sendMessage(
-      String conversationId, String content) async {
+      String conversationId, String content,
+      {String type = 'text', Map<String, dynamic>? postData}) async {
     final res = await ApiClient.post(
-        '/chats/conversations/$conversationId/messages', {'content': content});
+        '/chats/conversations/$conversationId/messages', {
+      'content': content,
+      'type': type,
+      if (postData != null) 'postData': postData,
+    });
     return res['data'];
   }
 
