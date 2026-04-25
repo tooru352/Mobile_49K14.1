@@ -6,6 +6,7 @@ class ConversationModel {
   final String time;
   final bool isOnline;
   final bool hasUnread;
+  final int unreadCount; // Số lượng tin nhắn chưa đọc
   final bool isGroup;
   final String? otherUserId;
   final String? creatorId; // người tạo conversation
@@ -18,6 +19,7 @@ class ConversationModel {
     required this.time,
     this.isOnline = false,
     this.hasUnread = false,
+    this.unreadCount = 0,
     this.isGroup = false,
     this.otherUserId,
     this.creatorId,

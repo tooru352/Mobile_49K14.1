@@ -14,7 +14,38 @@ const getConversations = async (req, res, next) => {
       })
       .sort({ updatedAt: -1 });
 
-    res.json({ success: true, data: conversations });
+    // Lọc bỏ duplicates cho 1-1 chats
+    const seen = new Map();
+    const unique = [];
+
+    for (const conv of conversations) {
+      // Group chats luôn giữ lại
+      if (conv.isGroup) {
+        unique.push(conv);
+        continue;
+      }
+
+      // Tìm người còn lại trong conversation (không phải mình)
+      const otherUser = conv.participants.find(
+        p => p && p._id && p._id.toString() !== req.user._id.toString()
+      );
+      
+      if (!otherUser) {
+        // Nếu không tìm thấy user khác, bỏ qua conversation này
+        continue;
+      }
+      
+      const key = otherUser._id.toString();
+
+      // Chỉ giữ conversation đầu tiên với mỗi user
+      if (!seen.has(key)) {
+        seen.set(key, true);
+        unique.push(conv);
+      }
+      // Nếu đã có rồi thì bỏ qua (không thêm vào unique)
+    }
+
+    res.json({ success: true, data: unique });
   } catch (error) {
     next(error);
   }
@@ -75,6 +106,12 @@ const getMessages = async (req, res, next) => {
       .skip(skip)
       .limit(Number(limit));
 
+    // Đánh dấu đã đọc khi lấy tin nhắn
+    if (conversation.unreadCounts && conversation.unreadCounts.get(req.user._id.toString())) {
+      conversation.unreadCounts.set(req.user._id.toString(), 0);
+      await conversation.save();
+    }
+
     res.json({ success: true, data: messages.reverse() });
   } catch (error) {
     next(error);
@@ -104,9 +141,32 @@ const sendMessage = async (req, res, next) => {
 
     // Update conversation's lastMessage
     conversation.lastMessage = message._id;
+    
+    // Tăng unreadCount cho tất cả participants (trừ người gửi)
+    conversation.participants.forEach((participantId) => {
+      if (participantId.toString() !== req.user._id.toString()) {
+        const currentCount = conversation.unreadCounts.get(participantId.toString()) || 0;
+        conversation.unreadCounts.set(participantId.toString(), currentCount + 1);
+      }
+    });
+    
     await conversation.save();
 
     await message.populate('sender', 'name avatarUrl');
+    
+    // Emit Socket.IO event cho tất cả participants (trừ người gửi)
+    const io = req.app.get('io');
+    if (io) {
+      conversation.participants.forEach((participantId) => {
+        if (participantId.toString() !== req.user._id.toString()) {
+          io.to(`user:${participantId}`).emit('new_message', {
+            conversationId: conversation._id,
+            message: message,
+          });
+        }
+      });
+    }
+    
     res.status(201).json({ success: true, data: message });
   } catch (error) {
     next(error);
@@ -220,9 +280,32 @@ const sendFileMessage = async (req, res, next) => {
     });
 
     conversation.lastMessage = message._id;
+    
+    // Tăng unreadCount cho tất cả participants (trừ người gửi)
+    conversation.participants.forEach((participantId) => {
+      if (participantId.toString() !== req.user._id.toString()) {
+        const currentCount = conversation.unreadCounts.get(participantId.toString()) || 0;
+        conversation.unreadCounts.set(participantId.toString(), currentCount + 1);
+      }
+    });
+    
     await conversation.save();
 
     await message.populate('sender', 'name avatarUrl');
+    
+    // Emit Socket.IO event cho tất cả participants (trừ người gửi)
+    const io = req.app.get('io');
+    if (io) {
+      conversation.participants.forEach((participantId) => {
+        if (participantId.toString() !== req.user._id.toString()) {
+          io.to(`user:${participantId}`).emit('new_message', {
+            conversationId: conversation._id,
+            message: message,
+          });
+        }
+      });
+    }
+    
     res.status(201).json({ success: true, data: message });
   } catch (error) {
     next(error);

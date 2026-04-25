@@ -23,17 +23,26 @@ class ChatBubble extends StatelessWidget {
 
   // Thời gian thật
   String _formatTime(DateTime time) {
-    final now = DateTime.now();
-    final diff = now.difference(time);
+    // Chuyển sang múi giờ Việt Nam (UTC+7)
+    final vnTime = time.toUtc().add(const Duration(hours: 7));
+    final now = DateTime.now().toUtc().add(const Duration(hours: 7));
+    final diff = now.difference(vnTime);
+    
     if (diff.inSeconds < 60) return 'Vừa xong';
     if (diff.inMinutes < 60) return '${diff.inMinutes} phút trước';
-    if (diff.inHours < 24) {
-      final h = time.hour.toString().padLeft(2, '0');
-      final m = time.minute.toString().padLeft(2, '0');
-      return '$h:$m';
+    
+    // Định dạng giờ với AM/PM (SA = Sáng, CH = Chiều)
+    final hour = vnTime.hour;
+    final minute = vnTime.minute;
+    final period = hour < 12 ? 'SA' : 'CH';
+    final displayHour = hour == 0 ? 12 : (hour > 12 ? hour - 12 : hour);
+    final timeStr = '${displayHour}:${minute.toString().padLeft(2,'0')} $period';
+    
+    if (diff.inHours < 24 && vnTime.day == now.day) {
+      return timeStr;
     }
-    if (diff.inDays == 1) return 'Hôm qua ${time.hour.toString().padLeft(2,'0')}:${time.minute.toString().padLeft(2,'0')}';
-    return '${time.day}/${time.month} ${time.hour.toString().padLeft(2,'0')}:${time.minute.toString().padLeft(2,'0')}';
+    if (diff.inDays == 1) return 'Hôm qua $timeStr';
+    return '${vnTime.day}/${vnTime.month} $timeStr';
   }
 
   void _showContextMenu(BuildContext context) {
@@ -85,6 +94,113 @@ class ChatBubble extends StatelessWidget {
   String _imageUrl(String path) {
     if (path.startsWith('http')) return path;
     return 'http://localhost:3000$path';
+  }
+
+  Widget _buildReadReceipts() {
+    if (message.readBy.isEmpty) return const SizedBox.shrink();
+    
+    // Nếu chỉ có 1 người xem
+    if (message.readBy.length == 1) {
+      final receipt = message.readBy.first;
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.done_all, size: 12, color: Colors.blue),
+          const SizedBox(width: 2),
+          Text(
+            'Đã xem ${_formatTime(receipt.readAt)}',
+            style: const TextStyle(
+              fontSize: 10,
+              color: Colors.blue,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      );
+    }
+    
+    // Nếu có nhiều người xem
+    return Builder(
+      builder: (context) => GestureDetector(
+        onTap: () => _showReadReceiptDetails(context),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.done_all, size: 12, color: Colors.blue),
+            const SizedBox(width: 2),
+            Text(
+              'Đã xem bởi ${message.readBy.length}',
+              style: const TextStyle(
+                fontSize: 10,
+                color: Colors.blue,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showReadReceiptDetails(BuildContext context) {
+    // Sắp xếp theo thời gian xem (mới nhất trước)
+    final sortedReceipts = List<ReadReceipt>.from(message.readBy)
+      ..sort((a, b) => b.readAt.compareTo(a.readAt));
+    
+    showModalBottomSheet(
+      context: context as BuildContext,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (context) => Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Đã xem bởi',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 16),
+            ...sortedReceipts.map((receipt) => Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Row(
+                children: [
+                  const Icon(Icons.done_all, size: 16, color: Colors.blue),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          receipt.userName,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 14,
+                          ),
+                        ),
+                        Text(
+                          'Đã xem ${_formatTime(receipt.readAt)}',
+                          style: const TextStyle(
+                            color: Colors.grey,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            )).toList(),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -142,6 +258,11 @@ class ChatBubble extends StatelessWidget {
                       style: TextStyle(fontSize: AppTextSize.small, color: AppColors.textSecondary, fontStyle: FontStyle.italic)),
                 Text(_formatTime(message.time),
                     style: const TextStyle(fontSize: AppTextSize.small, color: AppColors.textSecondary)),
+                // Hiển thị read receipts cho tin nhắn của mình
+                if (message.isMine && message.readBy.isNotEmpty) ...[
+                  const SizedBox(width: 4),
+                  _buildReadReceipts(),
+                ],
               ],
             ),
           ],

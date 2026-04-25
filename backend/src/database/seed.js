@@ -43,8 +43,9 @@ const seed = async () => {
       password: hashedPw,
       department: 'Lễ tân',
       role: 'staff',
-      jobTitle: 'Lễ tân',
+      jobTitle: 'Nhân viên Lễ tân',
       isOnline: true,
+      avatarUrl: 'https://heucollege.edu.vn/upload/2025/02/avatar-gai-xinh-4.webp',
     },
     {
       name: 'Trần Thị Lan',
@@ -53,8 +54,8 @@ const seed = async () => {
       password: hashedPw,
       department: 'Buồng phòng',
       role: 'staff',
-      jobTitle: 'Nhân viên buồng phòng',
-      isOnline: false,
+      jobTitle: 'Nhân viên Buồng phòng',
+      isOnline: true,
     },
     {
       name: 'Phạm Văn Tú',
@@ -73,8 +74,8 @@ const seed = async () => {
       password: hashedPw,
       department: 'Buồng phòng',
       role: 'staff',
-      jobTitle: 'Nhân viên buồng phòng',
-      isOnline: false,
+      jobTitle: 'Trưởng bộ phận Housekeeping',
+      isOnline: true,
     },
     {
       name: 'Đoàn Xuân Toàn',
@@ -83,7 +84,7 @@ const seed = async () => {
       password: hashedPw,
       department: 'Quản lý',
       role: 'admin',
-      jobTitle: 'Quản lý bộ phận',
+      jobTitle: 'Quản lý Tổng thể',
       isOnline: true,
     },
     {
@@ -94,12 +95,145 @@ const seed = async () => {
       department: 'Kế toán',
       role: 'staff',
       jobTitle: 'Kế toán viên',
+      isOnline: true,
+    },
+    {
+      name: 'Đoàn Thị Anh Thư',
+      email: 'thu@fourpoint.com',
+      phone: '0989012345',
+      password: hashedPw,
+      department: 'Lễ tân',
+      role: 'staff',
+      jobTitle: 'Nhân viên Lễ tân',
+      isOnline: true,
+      avatarUrl: 'https://heucollege.edu.vn/upload/2025/02/avatar-gai-xinh-4.webp',
+    },
+    {
+      name: 'Võ Thị Kim Hoa',
+      email: 'kimhoa@fourpoint.com',
+      phone: '0990123456',
+      password: hashedPw,
+      department: 'Lễ tân',
+      role: 'staff',
+      jobTitle: 'Nhân viên Lễ tân',
+      isOnline: true,
+      avatarUrl: 'https://heucollege.edu.vn/upload/2025/02/avatar-gai-xinh-4.webp',
+    },
+    {
+      name: 'Phạm Xuân Thương',
+      email: 'thuong@fourpoint.com',
+      phone: '0901234567',
+      password: hashedPw,
+      department: 'Quản lý',
+      role: 'staff',
+      jobTitle: 'Quản lý Tổng thể',
+      isOnline: true,
+      avatarUrl: 'https://heucollege.edu.vn/upload/2025/02/avatar-gai-xinh-4.webp',
+    },
+    {
+      name: 'Nguyễn Văn An',
+      email: 'an@fourpoint.com',
+      phone: '0912345679',
+      password: hashedPw,
+      department: 'Buồng phòng',
+      role: 'staff',
+      jobTitle: 'Nhân viên Buồng phòng',
+      isOnline: true,
+    },
+    {
+      name: 'Trần Linh Đan',
+      email: 'dan@fourpoint.com',
+      phone: '0923456780',
+      password: hashedPw,
+      department: 'Dịch vụ phòng',
+      role: 'staff',
+      jobTitle: 'Nhân viên Dịch vụ phòng',
+      isOnline: true,
+    },
+    {
+      name: 'Nguyễn Đình Khoa',
+      email: 'khoa@fourpoint.com',
+      phone: '0934567891',
+      password: hashedPw,
+      department: 'Kỹ thuật',
+      role: 'staff',
+      jobTitle: 'Kỹ thuật viên',
+      isOnline: true,
+    },
+    {
+      name: 'Lê Minh Tuấn',
+      email: 'tuan@fourpoint.com',
+      phone: '0945678902',
+      password: hashedPw,
+      department: 'Kỹ thuật',
+      role: 'staff',
+      jobTitle: 'Bảo trì Kỹ thuật',
+      isOnline: true,
+    },
+    {
+      name: 'Võ Thành Tùng',
+      email: 'tung@fourpoint.com',
+      phone: '0956789013',
+      password: hashedPw,
+      department: 'Bảo vệ',
+      role: 'staff',
+      jobTitle: 'Giám sát An ninh',
+      isOnline: true,
+    },
+    {
+      name: 'Bùi Thị Ngọc',
+      email: 'ngoc@fourpoint.com',
+      phone: '0967890124',
+      password: hashedPw,
+      department: 'Lễ tân',
+      role: 'staff',
+      jobTitle: 'Nhân viên Lễ tân',
+      isOnline: false,
+    },
+    {
+      name: 'Mai Phương',
+      email: 'phuong@fourpoint.com',
+      phone: '0978901235',
+      password: hashedPw,
+      department: 'Lễ tân',
+      role: 'staff',
+      jobTitle: 'Nhân viên Lễ tân',
+      isOnline: false,
+    },
+    {
+      name: 'Anh Tuấn',
+      email: 'anhtu@fourpoint.com',
+      phone: '0989012346',
+      password: hashedPw,
+      department: 'Quản lý',
+      role: 'manager',
+      jobTitle: 'Quản lý Sảnh',
+      isOnline: false,
+    },
+    {
+      name: 'Hoàng Yến',
+      email: 'yen@fourpoint.com',
+      phone: '0990123457',
+      password: hashedPw,
+      department: 'Marketing',
+      role: 'staff',
+      jobTitle: 'Chăm sóc Khách hàng',
+      isOnline: false,
+    },
+    {
+      name: 'Bảo Ngọc',
+      email: 'baongoc@fourpoint.com',
+      phone: '0901234568',
+      password: hashedPw,
+      department: 'Kế toán',
+      role: 'staff',
+      jobTitle: 'Kế toán viên',
       isOnline: false,
     },
   ]);
   console.log(`✅ Created ${users.length} users`);
 
-  const [minh, ha, lan, tu, mai, toan, hoa] = users;
+  const [minh, ha, lan, tu, mai, toan, hoa, thu, kimhoa, thuong, an, dan, khoa, tuan, tung] = users;
 
   // ── Posts ──────────────────────────────────────────────────────────────────
   const posts = await Post.insertMany([
@@ -200,14 +334,16 @@ const seed = async () => {
     ['M6SS', 'A1', 'M5', 'DO', 'E9', 'M6SS', 'M5'],
   ];
 
-  const employees = [minh, ha, lan, tu, mai, toan, hoa];
+  const employees = [minh, ha, lan, tu, mai, toan, hoa, thu, kimhoa, thuong, an, dan, khoa, tuan, tung];
+  const scheduleShifts = employees.map((emp, i) => ({
+    employee: emp._id,
+    days: shiftPatterns[i % shiftPatterns.length],
+  }));
+  
   await Schedule.create({
     weekStart: currentMonday,
     createdBy: toan._id,
-    shifts: employees.map((emp, i) => ({
-      employee: emp._id,
-      days: shiftPatterns[i],
-    })),
+    shifts: scheduleShifts,
   });
   console.log('✅ Created schedule for current week');
 

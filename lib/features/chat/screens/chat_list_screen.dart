@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import '../models/conversation_model.dart';
 import 'chat_detail_screen.dart';
-import '../widgets/new_message_sheet.dart';
 import '../screens/chat_search_screen.dart';
+import '../screens/active_users_screen.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/services/chat_service.dart';
 import '../../../core/services/user_service.dart';
 import '../../../core/services/auth_service.dart';
+import '../../../core/services/socket_service.dart';
+import '../../../core/services/unread_count_service.dart';
 
 class ChatListScreen extends StatefulWidget {
   const ChatListScreen({super.key});
@@ -23,6 +25,23 @@ class _ChatListScreenState extends State<ChatListScreen> {
   void initState() {
     super.initState();
     _load();
+    _setupSocketListener();
+  }
+
+  @override
+  void dispose() {
+    SocketService.offNewMessage();
+    super.dispose();
+  }
+
+  void _setupSocketListener() {
+    // Lắng nghe tin nhắn mới từ Socket.IO
+    SocketService.onNewMessage((data) {
+      // Reload danh sách conversation để cập nhật
+      _load();
+      // Cập nhật số lượng tin nhắn chưa đọc
+      UnreadCountService().loadUnreadCount();
+    });
   }
 
   Future<void> _load() async {
@@ -38,7 +57,12 @@ class _ChatListScreenState extends State<ChatListScreen> {
       setState(() {
         _activeUsers = usersData.map((u) {
           final m = u as Map<String, dynamic>;
-          return _ActiveUser(m['name'] as String? ?? '', true, m['avatarUrl'] as String? ?? '');
+          return _ActiveUser(
+            m['_id'] as String? ?? '',
+            m['name'] as String? ?? '',
+            true,
+            m['avatarUrl'] as String? ?? '',
+          );
         }).toList();
 
         _conversations = convData.map((c) {
@@ -57,10 +81,33 @@ class _ChatListScreenState extends State<ChatListScreen> {
           final dt = DateTime.tryParse(updatedAt);
           String timeStr = '';
           if (dt != null) {
-            final diff = DateTime.now().difference(dt);
-            if (diff.inMinutes < 60) timeStr = '${diff.inMinutes}p';
-            else if (diff.inHours < 24) timeStr = '${dt.hour}:${dt.minute.toString().padLeft(2,'0')}';
-            else timeStr = 'Hôm qua';
+            // Chuyển sang múi giờ Việt Nam (UTC+7)
+            final vnTime = dt.toUtc().add(const Duration(hours: 7));
+            final now = DateTime.now().toUtc().add(const Duration(hours: 7));
+            final diff = now.difference(vnTime);
+            
+            if (diff.inMinutes < 1) {
+              timeStr = 'Vừa xong';
+            } else if (diff.inMinutes < 60) {
+              timeStr = '${diff.inMinutes} phút';
+            } else if (diff.inHours < 24 && vnTime.day == now.day) {
+              // Trong ngày - hiển thị giờ với AM/PM
+              final hour = vnTime.hour;
+              final minute = vnTime.minute;
+              final period = hour < 12 ? 'SA' : 'CH'; // Sáng/Chiều
+              final displayHour = hour == 0 ? 12 : (hour > 12 ? hour - 12 : hour);
+              timeStr = '${displayHour}:${minute.toString().padLeft(2,'0')} $period';
+            } else if (diff.inDays < 7) {
+              // Trong tuần - hiển thị "Hôm qua", "2 ngày trước"...
+              if (diff.inDays == 1) {
+                timeStr = 'Hôm qua';
+              } else {
+                timeStr = '${diff.inDays} ngày trước';
+              }
+            } else {
+              // Lâu hơn - hiển thị ngày/tháng
+              timeStr = '${vnTime.day}/${vnTime.month}';
+            }
           }
           String name = m['groupName'] as String? ?? '';
           String? avatarUrl;
@@ -75,7 +122,12 @@ class _ChatListScreenState extends State<ChatListScreen> {
             avatarUrl = other['avatarUrl'] as String?;
             otherUserId = other['_id'] as String?;
           }
-          final unread = (m['unreadCounts'] as Map?)?.isNotEmpty ?? false;
+          
+          // Chỉ in đậm nếu MÌNH có unread count > 0
+          final unreadCounts = m['unreadCounts'] as Map?;
+          final myUnreadCount = unreadCounts?[myId] as int? ?? 0;
+          final unread = myUnreadCount > 0;
+          
           // Lưu creatorId để kiểm tra quyền xóa
           final creatorId = m['creatorId'] as String?;
           return ConversationModel(
@@ -86,11 +138,39 @@ class _ChatListScreenState extends State<ChatListScreen> {
             time: timeStr,
             isOnline: false,
             hasUnread: unread,
+            unreadCount: myUnreadCount, // Số lượng tin nhắn chưa đọc
             isGroup: isGroup,
             otherUserId: otherUserId,
             creatorId: creatorId,
           );
         }).toList();
+        
+        // Sắp xếp: nhóm mới tạo lên đầu, sau đó tin nhắn chưa đọc, cuối cùng theo thời gian
+        _conversations.sort((a, b) {
+          // Lấy thời gian tạo conversation
+          final aData = convData.firstWhere((c) => (c as Map)['_id'] == a.id, orElse: () => {});
+          final bData = convData.firstWhere((c) => (c as Map)['_id'] == b.id, orElse: () => {});
+          final aCreatedAt = DateTime.tryParse((aData as Map)['createdAt'] as String? ?? '') ?? DateTime(2000);
+          final bCreatedAt = DateTime.tryParse((bData as Map)['createdAt'] as String? ?? '') ?? DateTime(2000);
+          final aUpdatedAt = DateTime.tryParse((aData)['updatedAt'] as String? ?? '') ?? DateTime(2000);
+          final bUpdatedAt = DateTime.tryParse((bData)['updatedAt'] as String? ?? '') ?? DateTime(2000);
+          
+          // Nếu nhóm được tạo trong vòng 5 phút gần đây, ưu tiên lên đầu
+          final now = DateTime.now();
+          final aIsNew = now.difference(aCreatedAt).inMinutes < 5;
+          final bIsNew = now.difference(bCreatedAt).inMinutes < 5;
+          
+          if (aIsNew && !bIsNew) return -1;
+          if (!aIsNew && bIsNew) return 1;
+          
+          // Ưu tiên tin nhắn chưa đọc
+          if (a.hasUnread && !b.hasUnread) return -1;
+          if (!a.hasUnread && b.hasUnread) return 1;
+          
+          // Sắp xếp theo thời gian cập nhật mới nhất
+          return bUpdatedAt.compareTo(aUpdatedAt);
+        });
+        
         _isLoading = false;
       });
     } catch (_) {
@@ -171,9 +251,9 @@ class _ChatListScreenState extends State<ChatListScreen> {
             onPressed: () => _showNewMessage(context),
           ),
           IconButton(
-            icon: const Icon(Icons.group_add_outlined,
+            icon: const Icon(Icons.search,
                 color: AppColors.textPrimary, size: 26),
-            onPressed: () => _showCreateGroup(context),
+            onPressed: () => _showSearchUsers(context),
           ),
         ],
       ),
@@ -233,7 +313,14 @@ class _ChatListScreenState extends State<ChatListScreen> {
                 ),
               ),
               TextButton(
-                onPressed: () {},
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const ActiveUsersScreen(),
+                    ),
+                  );
+                },
                 child: const Text(
                   'Xem tất cả',
                   style: TextStyle(
@@ -262,46 +349,75 @@ class _ChatListScreenState extends State<ChatListScreen> {
     final initials = user.name.isNotEmpty
         ? user.name.trim().split(' ').map((w) => w[0]).take(2).join().toUpperCase()
         : '?';
-    return Padding(
-      padding: const EdgeInsets.only(right: AppSpacing.m),
-      child: Column(
-        children: [
-          Stack(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(2),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: isFirst ? Border.all(color: AppColors.error, width: 2.5) : null,
-                ),
-                child: CircleAvatar(
-                  radius: 28,
-                  backgroundColor: const Color(0xFF1565C0),
-                  backgroundImage: user.avatarUrl.isNotEmpty ? NetworkImage(user.avatarUrl) : null,
-                  child: user.avatarUrl.isEmpty
-                      ? Text(initials, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13))
-                      : null,
-                ),
+    return InkWell(
+      onTap: () async {
+        // Mở chat với user này
+        try {
+          final conv = await ChatService.createConversation([user.userId]);
+          if (!context.mounted) return;
+          
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => ChatDetailScreen(
+                conversationId: conv['_id'] as String?,
+                otherUserId: user.userId,
+                userName: user.name,
+                userAvatar: user.avatarUrl.isNotEmpty ? user.avatarUrl : null,
+                isOnline: true,
               ),
-              Positioned(
-                right: 2, bottom: 2,
-                child: Container(
-                  width: 12, height: 12,
+            ),
+          ).then((_) => _load());
+        } catch (e) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Không thể mở chat')),
+            );
+          }
+        }
+      },
+      borderRadius: BorderRadius.circular(50),
+      child: Padding(
+        padding: const EdgeInsets.only(right: AppSpacing.m),
+        child: Column(
+          children: [
+            Stack(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(2),
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: AppColors.success,
-                    border: Border.all(color: Colors.white, width: 2),
+                    border: isFirst ? Border.all(color: AppColors.error, width: 2.5) : null,
+                  ),
+                  child: CircleAvatar(
+                    radius: 28,
+                    backgroundColor: const Color(0xFF1565C0),
+                    backgroundImage: user.avatarUrl.isNotEmpty ? NetworkImage(user.avatarUrl) : null,
+                    child: user.avatarUrl.isEmpty
+                        ? Text(initials, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13))
+                        : null,
                   ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            user.name.split(' ').last,
-            style: const TextStyle(fontSize: AppTextSize.small, color: AppColors.textPrimary),
-          ),
-        ],
+                Positioned(
+                  right: 2, bottom: 2,
+                  child: Container(
+                    width: 12, height: 12,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: AppColors.success,
+                      border: Border.all(color: Colors.white, width: 2),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              user.name.split(' ').last,
+              style: const TextStyle(fontSize: AppTextSize.small, color: AppColors.textPrimary),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -336,17 +452,28 @@ class _ChatListScreenState extends State<ChatListScreen> {
 
   Widget _buildConversationTile(ConversationModel conv) {
     return InkWell(
-      onTap: () => Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => ChatDetailScreen(
-            conversationId: conv.id,
-            userName: conv.name,
-            isOnline: conv.isOnline,
-            userAvatar: conv.avatarUrl,
+      onTap: () {
+        // Lưu trạng thái unread trước khi vào
+        final wasUnread = conv.hasUnread;
+        
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => ChatDetailScreen(
+              conversationId: conv.id,
+              userName: conv.name,
+              isOnline: conv.isOnline,
+              userAvatar: conv.avatarUrl,
+            ),
           ),
-        ),
-      ).then((_) => _load()),
+        ).then((_) {
+          _load();
+          // Nếu trước đó là unread, giảm count
+          if (wasUnread) {
+            UnreadCountService().loadUnreadCount();
+          }
+        });
+      },
       onLongPress: () => _showConvOptions(conv),
       child: Container(
         padding: const EdgeInsets.symmetric(
@@ -444,19 +571,29 @@ class _ChatListScreenState extends State<ChatListScreen> {
                                 ? AppColors.textPrimary
                                 : AppColors.textSecondary,
                             fontWeight: conv.hasUnread
-                                ? FontWeight.w500
+                                ? FontWeight.bold
                                 : FontWeight.normal,
                           ),
                         ),
                       ),
-                      if (conv.hasUnread)
+                      if (conv.hasUnread && conv.unreadCount > 0)
                         Container(
-                          width: 10,
-                          height: 10,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
                           margin: const EdgeInsets.only(left: AppSpacing.s),
-                          decoration: const BoxDecoration(
-                            shape: BoxShape.circle,
+                          decoration: BoxDecoration(
                             color: AppColors.error,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            conv.unreadCount > 99 ? '99+' : '${conv.unreadCount}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                     ],
@@ -482,6 +619,13 @@ class _ChatListScreenState extends State<ChatListScreen> {
               participantIds, isGroup: true, groupName: groupName,
             );
             if (!context.mounted) return;
+            
+            // Reload ngay sau khi tạo nhóm thành công
+            await _load();
+            
+            // Đợi một chút để UI cập nhật
+            await Future.delayed(const Duration(milliseconds: 500));
+            
             Navigator.push(context, MaterialPageRoute(
               builder: (_) => ChatDetailScreen(
                 conversationId: conv['_id'] as String?,
@@ -489,7 +633,10 @@ class _ChatListScreenState extends State<ChatListScreen> {
                 isOnline: false,
               ),
             )).then((_) => _load());
-          } catch (_) {}
+          } catch (_) {
+            // Nếu có lỗi vẫn reload để đảm bảo
+            _load();
+          }
         },
       ),
     );
@@ -561,8 +708,36 @@ class _ChatListScreenState extends State<ChatListScreen> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => _NewChatSheet(
+        onReload: _load, // Truyền callback reload
+        onGroupCreated: _load, // Thêm callback cho tạo nhóm
         onUserSelected: (userId, userName, avatarUrl) async {
           // Tạo conversation mới
+          try {
+            final conv = await ChatService.createConversation([userId]);
+            if (!context.mounted) return;
+            Navigator.push(context, MaterialPageRoute(
+              builder: (_) => ChatDetailScreen(
+                conversationId: conv['_id'] as String?,
+                otherUserId: userId,
+                userName: userName,
+                userAvatar: avatarUrl,
+                isOnline: true,
+              ),
+            )).then((_) => _load());
+          } catch (_) {}
+        },
+      ),
+    );
+  }
+
+  void _showSearchUsers(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _SearchUsersSheet(
+        onUserSelected: (userId, userName, avatarUrl) async {
+          // Tạo conversation mới với user được chọn
           try {
             final conv = await ChatService.createConversation([userId]);
             if (!context.mounted) return;
@@ -583,16 +758,282 @@ class _ChatListScreenState extends State<ChatListScreen> {
 }
 
 class _ActiveUser {
+  final String userId;
   final String name;
   final bool isOnline;
   final String avatarUrl;
-  const _ActiveUser(this.name, this.isOnline, this.avatarUrl);
+  const _ActiveUser(this.userId, this.name, this.isOnline, this.avatarUrl);
+}
+
+// ── Sheet tìm kiếm người dùng ────────────────────────────────────────────────
+class _SearchUsersSheet extends StatefulWidget {
+  final Function(String userId, String userName, String? avatarUrl) onUserSelected;
+  const _SearchUsersSheet({required this.onUserSelected});
+
+  @override
+  State<_SearchUsersSheet> createState() => _SearchUsersSheetState();
+}
+
+class _SearchUsersSheetState extends State<_SearchUsersSheet> {
+  List<dynamic> _users = [];
+  List<dynamic> _filtered = [];
+  bool _isLoading = true;
+  final TextEditingController _searchCtrl = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUsers();
+  }
+
+  Future<void> _loadUsers() async {
+    try {
+      final data = await UserService.getUsers();
+      final myId = AuthService.currentUser?['_id'] as String? ?? '';
+      setState(() {
+        _users = data.where((u) => (u as Map)['_id'] != myId).toList();
+        _filtered = _users;
+        _isLoading = false;
+      });
+    } catch (_) {
+      setState(() => _isLoading = false);
+    }
+  }
+
+  void _filter(String q) {
+    setState(() {
+      _filtered = q.isEmpty
+          ? _users
+          : _users.where((u) {
+              final name = (u as Map)['name'] as String? ?? '';
+              final department = (u as Map)['department'] as String? ?? '';
+              final jobTitle = (u as Map)['jobTitle'] as String? ?? '';
+              final searchText = '$name $department $jobTitle'.toLowerCase();
+              return searchText.contains(q.toLowerCase());
+            }).toList();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: MediaQuery.of(context).size.height * 0.85,
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      child: Column(
+        children: [
+          // Handle bar
+          const SizedBox(height: 12),
+          Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: Colors.grey[300],
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          
+          // Header
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Tìm kiếm người',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 18,
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close, color: Colors.grey),
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ],
+            ),
+          ),
+          
+          // Search bar
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: TextField(
+              controller: _searchCtrl,
+              onChanged: _filter,
+              autofocus: true,
+              decoration: InputDecoration(
+                hintText: 'Tìm theo tên, bộ phận, chức vụ...',
+                hintStyle: TextStyle(color: Colors.grey[400], fontSize: 14),
+                prefixIcon: Icon(Icons.search, color: Colors.grey[400]),
+                filled: true,
+                fillColor: Colors.grey[100],
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(24),
+                  borderSide: BorderSide.none,
+                ),
+                contentPadding: const EdgeInsets.symmetric(vertical: 10),
+              ),
+            ),
+          ),
+          
+          const SizedBox(height: 16),
+          
+          // Results count
+          if (_searchCtrl.text.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Tìm thấy ${_filtered.length} người',
+                  style: TextStyle(
+                    color: Colors.grey[600],
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          
+          const SizedBox(height: 8),
+          
+          // User list
+          Expanded(
+            child: _isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : _filtered.isEmpty
+                    ? Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              _searchCtrl.text.isEmpty ? Icons.search : Icons.search_off,
+                              size: 48,
+                              color: Colors.grey[400],
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              _searchCtrl.text.isEmpty
+                                  ? 'Nhập tên để tìm kiếm'
+                                  : 'Không tìm thấy người nào',
+                              style: TextStyle(color: Colors.grey[600]),
+                            ),
+                          ],
+                        ),
+                      )
+                    : ListView.builder(
+                        itemCount: _filtered.length,
+                        itemBuilder: (_, i) {
+                          final u = _filtered[i] as Map<String, dynamic>;
+                          final name = u['name'] as String? ?? '';
+                          final avatarUrl = u['avatarUrl'] as String?;
+                          final department = u['department'] as String? ?? '';
+                          final jobTitle = u['jobTitle'] as String? ?? '';
+                          final isOnline = u['isOnline'] as bool? ?? false;
+                          
+                          // Tạo initials từ tên
+                          final initials = name.isNotEmpty
+                              ? name.trim().split(' ').map((w) => w[0]).take(2).join().toUpperCase()
+                              : '?';
+                          
+                          // Màu avatar ngẫu nhiên
+                          final colors = [
+                            const Color(0xFF1565C0), // Blue
+                            const Color(0xFFD81B60), // Pink
+                            const Color(0xFF00897B), // Teal
+                            const Color(0xFFF57C00), // Orange
+                            const Color(0xFF5E35B1), // Purple
+                          ];
+                          final avatarColor = colors[i % colors.length];
+                          
+                          return ListTile(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 4,
+                            ),
+                            leading: Stack(
+                              children: [
+                                CircleAvatar(
+                                  radius: 26,
+                                  backgroundColor: avatarColor,
+                                  backgroundImage: avatarUrl != null
+                                      ? NetworkImage(avatarUrl)
+                                      : null,
+                                  child: avatarUrl == null
+                                      ? Text(
+                                          initials,
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 16,
+                                          ),
+                                        )
+                                      : null,
+                                ),
+                                if (isOnline)
+                                  Positioned(
+                                    right: 0,
+                                    bottom: 0,
+                                    child: Container(
+                                      width: 14,
+                                      height: 14,
+                                      decoration: BoxDecoration(
+                                        color: Colors.green,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: Colors.white,
+                                          width: 2,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            title: Text(
+                              name,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 15,
+                              ),
+                            ),
+                            subtitle: Text(
+                              [jobTitle, department].where((s) => s.isNotEmpty).join(' • '),
+                              style: TextStyle(
+                                color: Colors.grey[600],
+                                fontSize: 13,
+                              ),
+                            ),
+                            trailing: Icon(
+                              Icons.chat_bubble_outline,
+                              color: Colors.grey[400],
+                              size: 20,
+                            ),
+                            onTap: () {
+                              Navigator.pop(context);
+                              widget.onUserSelected(
+                                u['_id'] as String,
+                                name,
+                                avatarUrl,
+                              );
+                            },
+                          );
+                        },
+                      ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 // ── Sheet chọn user để nhắn tin mới ──────────────────────────────────────────
 class _NewChatSheet extends StatefulWidget {
   final Function(String userId, String userName, String? avatarUrl) onUserSelected;
-  const _NewChatSheet({required this.onUserSelected});
+  final VoidCallback? onReload; // Callback để reload danh sách
+  final VoidCallback? onGroupCreated; // Callback khi tạo nhóm
+  const _NewChatSheet({required this.onUserSelected, this.onReload, this.onGroupCreated});
 
   @override
   State<_NewChatSheet> createState() => _NewChatSheetState();
@@ -638,69 +1079,310 @@ class _NewChatSheetState extends State<_NewChatSheet> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: MediaQuery.of(context).size.height * 0.75,
+      height: MediaQuery.of(context).size.height * 0.85,
       decoration: const BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       child: Column(
         children: [
+          // Handle bar
           const SizedBox(height: 12),
-          Container(width: 40, height: 4,
-              decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(2))),
-          const SizedBox(height: 16),
-          const Text('Tin nhắn mới', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: Colors.grey[300],
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          
+          // Header
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Tin nhắn mới',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 18,
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close, color: Colors.grey),
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ],
+            ),
+          ),
+          
+          // Subtitle
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Bắt đầu trò chuyện với nhân viên hoặc tạo nhóm',
+                style: TextStyle(
+                  color: Colors.grey[600],
+                  fontSize: 13,
+                ),
+              ),
+            ),
+          ),
+          
           const SizedBox(height: 12),
+          
+          // Search bar
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: TextField(
               controller: _searchCtrl,
               onChanged: _filter,
               decoration: InputDecoration(
-                hintText: 'Tìm kiếm người dùng...',
-                prefixIcon: const Icon(Icons.search),
-                filled: true, fillColor: Colors.grey[100],
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
+                hintText: 'Tìm theo tên hoặc bộ phận...',
+                hintStyle: TextStyle(color: Colors.grey[400], fontSize: 14),
+                prefixIcon: Icon(Icons.search, color: Colors.grey[400]),
+                filled: true,
+                fillColor: Colors.grey[100],
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(24),
+                  borderSide: BorderSide.none,
+                ),
                 contentPadding: const EdgeInsets.symmetric(vertical: 10),
               ),
             ),
           ),
+          
+          const SizedBox(height: 16),
+          
+          // Nút tạo nhóm
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: InkWell(
+              onTap: () {
+                final parentContext = context; // Lưu context của parent
+                Navigator.pop(context); // Đóng sheet "Tin nhắn mới"
+                
+                // Mở sheet tạo nhóm
+                showModalBottomSheet(
+                  context: parentContext,
+                  isScrollControlled: true,
+                  backgroundColor: Colors.transparent,
+                  builder: (_) => _CreateGroupSheet(
+                    onGroupCreated: (participantIds, groupName) async {
+                      try {
+                        final conv = await ChatService.createConversation(
+                          participantIds,
+                          isGroup: true,
+                          groupName: groupName,
+                        );
+                        if (!parentContext.mounted) return;
+                        
+                        // Gọi callback reload ngay sau khi tạo nhóm
+                        widget.onGroupCreated?.call();
+                        
+                        // Đợi một chút để UI cập nhật
+                        await Future.delayed(const Duration(milliseconds: 500));
+                        
+                        // Mở màn hình chat nhóm
+                        Navigator.push(
+                          parentContext,
+                          MaterialPageRoute(
+                            builder: (_) => ChatDetailScreen(
+                              conversationId: conv['_id'] as String?,
+                              userName: groupName,
+                              isOnline: false,
+                            ),
+                          ),
+                        ).then((_) {
+                          // Reload lại sau khi đóng màn hình chat
+                          widget.onReload?.call();
+                        });
+                      } catch (_) {
+                        // Nếu có lỗi vẫn reload để đảm bảo
+                        widget.onGroupCreated?.call();
+                      }
+                    },
+                  ),
+                );
+              },
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+                decoration: BoxDecoration(
+                  border: Border.all(
+                    color: const Color(0xFF1565C0),
+                    width: 2,
+                    style: BorderStyle.solid,
+                  ),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF1565C0).withOpacity(0.1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.group_add,
+                        color: Color(0xFF1565C0),
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    const Text(
+                      'Tạo nhóm trò chuyện mới',
+                      style: TextStyle(
+                        color: Color(0xFF1565C0),
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          
+          const SizedBox(height: 16),
+          
+          // Section header
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'GỢI Ý & GẦN ĐÂY',
+                style: TextStyle(
+                  color: Colors.grey[600],
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.5,
+                ),
+              ),
+            ),
+          ),
+          
           const SizedBox(height: 8),
+          
+          // User list
           Expanded(
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator())
-                : ListView.builder(
-                    itemCount: _filtered.length,
-                    itemBuilder: (_, i) {
-                      final u = _filtered[i] as Map<String, dynamic>;
-                      final name = u['name'] as String? ?? '';
-                      final initials = name.isNotEmpty
-                          ? name.trim().split(' ').map((w) => w[0]).take(2).join().toUpperCase() : '?';
-                      final isOnline = u['isOnline'] as bool? ?? false;
-                      return ListTile(
-                        leading: Stack(
+                : _filtered.isEmpty
+                    ? Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            CircleAvatar(
-                              backgroundColor: const Color(0xFF1565C0),
-                              child: Text(initials, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
+                            Icon(Icons.search_off, size: 48, color: Colors.grey[400]),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Không tìm thấy người dùng',
+                              style: TextStyle(color: Colors.grey[600]),
                             ),
-                            if (isOnline)
-                              Positioned(right: 0, bottom: 0,
-                                  child: Container(width: 12, height: 12,
-                                      decoration: BoxDecoration(color: Colors.green, shape: BoxShape.circle,
-                                          border: Border.all(color: Colors.white, width: 2)))),
                           ],
                         ),
-                        title: Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                        subtitle: Text(u['jobTitle'] as String? ?? u['department'] as String? ?? '',
-                            style: TextStyle(color: Colors.grey[500], fontSize: 12)),
-                        onTap: () {
-                          Navigator.pop(context);
-                          widget.onUserSelected(u['_id'] as String, name, u['avatarUrl'] as String?);
+                      )
+                    : ListView.builder(
+                        itemCount: _filtered.length,
+                        itemBuilder: (_, i) {
+                          final u = _filtered[i] as Map<String, dynamic>;
+                          final name = u['name'] as String? ?? '';
+                          final avatarUrl = u['avatarUrl'] as String?;
+                          final jobTitle = u['jobTitle'] as String? ?? u['department'] as String? ?? '';
+                          final isOnline = u['isOnline'] as bool? ?? false;
+                          
+                          // Tạo initials từ tên
+                          final initials = name.isNotEmpty
+                              ? name.trim().split(' ').map((w) => w[0]).take(2).join().toUpperCase()
+                              : '?';
+                          
+                          // Màu avatar ngẫu nhiên
+                          final colors = [
+                            const Color(0xFF1565C0), // Blue
+                            const Color(0xFFD81B60), // Pink
+                            const Color(0xFF00897B), // Teal
+                            const Color(0xFFF57C00), // Orange
+                            const Color(0xFF5E35B1), // Purple
+                          ];
+                          final avatarColor = colors[i % colors.length];
+                          
+                          return ListTile(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 4,
+                            ),
+                            leading: Stack(
+                              children: [
+                                CircleAvatar(
+                                  radius: 26,
+                                  backgroundColor: avatarColor,
+                                  backgroundImage: avatarUrl != null
+                                      ? NetworkImage(avatarUrl)
+                                      : null,
+                                  child: avatarUrl == null
+                                      ? Text(
+                                          initials,
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 16,
+                                          ),
+                                        )
+                                      : null,
+                                ),
+                                if (isOnline)
+                                  Positioned(
+                                    right: 0,
+                                    bottom: 0,
+                                    child: Container(
+                                      width: 14,
+                                      height: 14,
+                                      decoration: BoxDecoration(
+                                        color: Colors.green,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: Colors.white,
+                                          width: 2,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            title: Text(
+                              name,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 15,
+                              ),
+                            ),
+                            subtitle: jobTitle.isNotEmpty
+                                ? Text(
+                                    jobTitle,
+                                    style: TextStyle(
+                                      color: Colors.grey[600],
+                                      fontSize: 13,
+                                    ),
+                                  )
+                                : null,
+                            onTap: () {
+                              Navigator.pop(context);
+                              widget.onUserSelected(
+                                u['_id'] as String,
+                                name,
+                                avatarUrl,
+                              );
+                            },
+                          );
                         },
-                      );
-                    },
-                  ),
+                      ),
           ),
         ],
       ),

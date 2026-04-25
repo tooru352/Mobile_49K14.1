@@ -69,4 +69,8 @@ class ChatService {
   static Future<void> editMessage(String messageId, String content) async {
     await ApiClient.patch('/chats/messages/$messageId', {'content': content});
   }
+
+  static Future<void> markAsRead(String conversationId) async {
+    await ApiClient.post('/chats/conversations/$conversationId/mark-read', {});
+  }
 }
