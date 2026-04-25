@@ -4,8 +4,11 @@ import '../models/schedule_data.dart';
 import '../widgets/shift_legend.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/success_toast.dart';
+import '../../../core/services/schedule_service.dart';
+import '../../../core/services/user_service.dart';
+import '../../../core/models/schedule_model.dart';
 
-const List<String> _dayLabels = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+const List<String> _dayLabels = ['THỨ 2', 'THỨ 3', 'THỨ 4', 'THỨ 5', 'THỨ 6', 'THỨ 7', 'CN'];
 const List<String> _shiftOptions = ['M5', 'A1', 'E9', 'M6SS', 'DO'];
 
 const Map<String, Color> _shiftBg = {
@@ -24,25 +27,6 @@ const Map<String, Color> _shiftFg = {
 };
 
 const double _nameColWidth = 130.0;
-const double _dayColWidth  = 56.0;
-const double _rowHeight    = 60.0;
-const double _headerHeight = 36.0;
-
-class _Employee {
-  final String name;
-  final String role;
-  const _Employee(this.name, this.role);
-}
-
-const List<_Employee> _employees = [
-  _Employee('Đại Trung Tuấn',      'Bảo vệ'),
-  _Employee('Hoàng Hải Yến',        'Lễ tân'),
-  _Employee('Nguyễn Lê Bảo Hân',   'Lễ tân'),
-  _Employee('Vũ Nguyễn Đức Trinh', 'Lễ tân'),
-  _Employee('Dương Thị Quỳnh',      'Lễ tân'),
-  _Employee('Lê Quang Hải',         'Chuyên viên bảo trì'),
-  _Employee('Hoài Lâm',             'Lễ tân'),
-];
 
 class EditScheduleScreen extends StatefulWidget {
   final DateTime weekStart;
@@ -55,21 +39,74 @@ class EditScheduleScreen extends StatefulWidget {
 class _EditScheduleScreenState extends State<EditScheduleScreen> {
   late List<List<String?>> _schedules;
   final ScrollController _hScroll = ScrollController();
+  final ScrollController _scrollController = ScrollController();
   OverlayEntry? _overlay;
+
+  List<ScheduleEmployee> _employees = [];
+  bool _loading = true;
+  String? _loadError;
 
   @override
   void initState() {
     super.initState();
-    final existing = ScheduleStore.get(widget.weekStart);
-    _schedules = existing != null
-        ? existing.map((r) => List<String?>.from(r)).toList()
-        : List.generate(_employees.length, (_) => List.filled(7, null));
+    _schedules = [];
+    _scrollController.addListener(_closeOverlay);
+    _fetchData();
+  }
+
+  Future<void> _fetchData() async {
+    try {
+      // Fetch employees và schedule song song
+      final results = await Future.wait([
+        UserService.getUsers(),
+        ScheduleService.getByWeek(widget.weekStart),
+      ]);
+      final users = results[0] as List;
+      final schedule = results[1] as ScheduleModel?;
+
+      // Chỉ lấy nhân viên đã có trong schedule, giữ đúng thứ tự
+      List<ScheduleEmployee> employees;
+      List<List<String?>> schedules;
+
+      if (schedule != null) {
+        employees = schedule.shifts.map((s) => s.employee).toList();
+        schedules = schedule.shifts.map((s) => s.days).toList();
+      } else {
+        employees = users
+            .where((u) => (u['role'] ?? 'staff') == 'staff')
+            .map((u) => ScheduleEmployee(
+                  id: u['_id'] ?? '',
+                  name: u['name'] ?? '',
+                  jobTitle: u['jobTitle'],
+                  department: u['department'],
+                  avatarUrl: u['avatarUrl'],
+                ))
+            .toList();
+        schedules = List.generate(employees.length, (_) => List.filled(7, null));
+      }
+
+      if (mounted) {
+        setState(() {
+          _employees = employees;
+          _schedules = schedules;
+          _loading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _loadError = e.toString();
+          _loading = false;
+        });
+      }
+    }
   }
 
   @override
   void dispose() {
     _closeOverlay();
     _hScroll.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -84,6 +121,12 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
     if (box == null) return;
     final offset = box.localToGlobal(Offset.zero);
     final size = box.size;
+    final screenWidth = MediaQuery.of(context).size.width;
+
+    final dropdownWidth = size.width;
+    double left = offset.dx + (size.width - dropdownWidth) / 2;
+    if (left < 8) left = 8;
+    if (left + dropdownWidth > screenWidth - 8) left = screenWidth - dropdownWidth - 8;
 
     _overlay = OverlayEntry(
       builder: (_) => Stack(
@@ -93,10 +136,10 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
                 onTap: _closeOverlay, behavior: HitTestBehavior.translucent),
           ),
           Positioned(
-            left: offset.dx,
-            top: offset.dy + size.height + 2,
+            left: left,
+            top: offset.dy + size.height + 4,
             child: _ShiftDropdown(
-              cellWidth: size.width,
+              dropdownWidth: dropdownWidth,
               current: _schedules[empIdx][dayIdx],
               onSelected: (shift) {
                 setState(() => _schedules[empIdx][dayIdx] = shift);
@@ -130,8 +173,37 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: _buildAppBar(),
-      body: SingleChildScrollView(
-        child: Column(
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _loadError != null
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.wifi_off, size: 48, color: Colors.grey),
+                      const SizedBox(height: 12),
+                      Text(_loadError!, style: const TextStyle(color: Colors.grey)),
+                      const SizedBox(height: 12),
+                      ElevatedButton(
+                        onPressed: () {
+                          setState(() { _loading = true; _loadError = null; });
+                          _fetchData();
+                        },
+                        child: const Text('Thử lại'),
+                      ),
+                    ],
+                  ),
+                )
+              : NotificationListener<ScrollNotification>(
+        onNotification: (notification) {
+          if (notification is ScrollUpdateNotification) {
+            _closeOverlay();
+          }
+          return false;
+        },
+        child: SingleChildScrollView(
+          controller: _scrollController,
+          child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Title
@@ -149,8 +221,17 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
+                  // Tuần trước - không click được
+                  Column(
+                    children: const [
+                      Icon(Icons.chevron_left, color: Color(0xFF1565C0)),
+                      Text('Tuần\ntrước', textAlign: TextAlign.center,
+                          style: TextStyle(color: Color(0xFF1565C0), fontSize: 12)),
+                    ],
+                  ),
+                  // Ngày tuần
                   Column(
                     children: [
                       Text('${_fmt(widget.weekStart)} –\n${_fmt(weekEnd)}',
@@ -159,8 +240,7 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
                               fontWeight: FontWeight.bold, fontSize: 13)),
                       Container(
                         margin: const EdgeInsets.only(top: 4),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 2),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
                         decoration: BoxDecoration(
                           color: const Color(0xFF22C55E),
                           borderRadius: BorderRadius.circular(12),
@@ -171,6 +251,14 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
                                 fontSize: 10,
                                 fontWeight: FontWeight.bold)),
                       ),
+                    ],
+                  ),
+                  // Tuần sau - không click được
+                  Column(
+                    children: const [
+                      Icon(Icons.chevron_right, color: Color(0xFF1565C0)),
+                      Text('Tuần sau\n›', textAlign: TextAlign.center,
+                          style: TextStyle(color: Color(0xFF1565C0), fontSize: 12)),
                     ],
                   ),
                 ],
@@ -220,11 +308,29 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
                         message: 'Bạn có chắc chắn muốn chỉnh sửa lịch làm này không? Hành động này không thể hoàn tác.',
                       );
                       if (confirmed) {
-                        ScheduleStore.save(widget.weekStart, _schedules);
-                        if (context.mounted) {
-                          showSuccessToast(context, 'Chỉnh sửa thành công');
-                          await Future.delayed(const Duration(milliseconds: 800));
-                        Navigator.pop(context, 'saved');
+                        try {
+                          final shifts = ScheduleService.toApiShifts(
+                            _employees.map((e) => e.id).toList(),
+                            _schedules,
+                          );
+                          await ScheduleService.update(
+                            weekStart: widget.weekStart,
+                            shifts: shifts,
+                          );
+                          // Cập nhật local cache
+                          ScheduleStore.save(widget.weekStart, _schedules);
+                          if (context.mounted) {
+                            showSuccessToast(context, 'Chỉnh sửa thành công');
+                            await Future.delayed(const Duration(milliseconds: 800));
+                            Navigator.pop(context, 'saved');
+                          }
+                        } catch (e) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('Lỗi: ${e.toString()}'),
+                                  backgroundColor: Colors.red),
+                            );
+                          }
                         }
                       }
                     },
@@ -253,6 +359,7 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
             const SizedBox(height: 16),
           ],
         ),
+      ),
       ),
     );
   }
@@ -377,7 +484,7 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
                 style: const TextStyle(
                     fontWeight: FontWeight.bold, fontSize: 13),
                 overflow: TextOverflow.ellipsis),
-            Text(_employees[i].role,
+            Text(_employees[i].jobTitle ?? _employees[i].department ?? '',
                 style: const TextStyle(fontSize: 11, color: Colors.grey),
                 overflow: TextOverflow.ellipsis),
           ],
@@ -544,12 +651,12 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
 
 class _ShiftDropdown extends StatelessWidget {
   final String? current;
-  final double cellWidth;
+  final double dropdownWidth;
   final ValueChanged<String?> onSelected;
 
   const _ShiftDropdown(
       {required this.current,
-      required this.cellWidth,
+      required this.dropdownWidth,
       required this.onSelected});
 
   @override
@@ -558,8 +665,8 @@ class _ShiftDropdown extends StatelessWidget {
       elevation: 8,
       borderRadius: BorderRadius.circular(12),
       child: Container(
-        width: cellWidth,
-        padding: const EdgeInsets.symmetric(vertical: 4),
+        width: dropdownWidth,
+        padding: const EdgeInsets.symmetric(vertical: 6),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(12),
@@ -574,10 +681,9 @@ class _ShiftDropdown extends StatelessWidget {
               return GestureDetector(
                 onTap: () => onSelected(s),
                 child: Container(
-                  margin: const EdgeInsets.symmetric(
-                      horizontal: 6, vertical: 3),
+                  margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                   width: double.infinity,
-                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  padding: const EdgeInsets.symmetric(vertical: 6),
                   decoration: BoxDecoration(
                     color: bg,
                     borderRadius: BorderRadius.circular(8),
@@ -590,25 +696,18 @@ class _ShiftDropdown extends StatelessWidget {
                       style: TextStyle(
                           color: fg,
                           fontWeight: FontWeight.bold,
-                          fontSize: 13)),
+                          fontSize: 11)),
                 ),
               );
             }),
-            if (current != null) ...[
-              const Divider(height: 6),
-              GestureDetector(
-                onTap: () => onSelected(null),
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 4),
-                  child: Text('Xóa ca',
-                      style:
-                          TextStyle(color: Colors.grey, fontSize: 11)),
-                ),
-              ),
-            ],
           ],
         ),
       ),
     );
   }
 }
+
+// Constants moved here after removing hardcoded employees
+const double _dayColWidth  = 56.0;
+const double _rowHeight    = 60.0;
+const double _headerHeight = 36.0;

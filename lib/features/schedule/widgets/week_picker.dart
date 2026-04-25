@@ -128,7 +128,7 @@ class _WeekPickerDialogState extends State<_WeekPickerDialog> {
                   Navigator.pop(context, mon);
                 },
                 child: Container(
-                  margin: const EdgeInsets.symmetric(vertical: 2),
+                  margin: const EdgeInsets.symmetric(vertical: 1),
                   decoration: isSel
                       ? BoxDecoration(
                           color: sel,
@@ -190,7 +190,180 @@ class _WeekPickerDialogState extends State<_WeekPickerDialog> {
       );
 }
 
-// ── Read-only week view dialog ────────────────────────────────────────────────
+// ── Inline Week Picker (hiện thẳng trên màn hình, không popup) ───────────────
+
+class WeekPickerInline extends StatefulWidget {
+  final DateTime initialWeek;
+  final ValueChanged<DateTime> onWeekSelected;
+
+  const WeekPickerInline({
+    super.key,
+    required this.initialWeek,
+    required this.onWeekSelected,
+  });
+
+  @override
+  State<WeekPickerInline> createState() => _WeekPickerInlineState();
+}
+
+class _WeekPickerInlineState extends State<WeekPickerInline> {
+  late DateTime _selected;
+  late DateTime _month;
+
+  @override
+  void initState() {
+    super.initState();
+    _selected = weekMonday(widget.initialWeek);
+    _month = DateTime(_selected.year, _selected.month, 1);
+  }
+
+  void _prevMonth() =>
+      setState(() => _month = DateTime(_month.year, _month.month - 1, 1));
+
+  void _nextMonth() =>
+      setState(() => _month = DateTime(_month.year, _month.month + 1, 1));
+
+  void _today() {
+    final mon = weekMonday(DateTime.now());
+    setState(() {
+      _selected = mon;
+      _month = DateTime(mon.year, mon.month, 1);
+    });
+    widget.onWeekSelected(mon);
+  }
+
+  List<DateTime> _weeks() {
+    var mon = weekMonday(_month);
+    final result = <DateTime>[];
+    for (var i = 0; i < 6; i++) {
+      final sun = mon.add(const Duration(days: 6));
+      if (mon.year > _month.year ||
+          (mon.year == _month.year && mon.month > _month.month)) break;
+      result.add(mon);
+      mon = mon.add(const Duration(days: 7));
+      if (sun.month != _month.month && mon.month != _month.month) break;
+    }
+    return result;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const sel = Color(0xFF1565C0);
+    final weeks = _weeks();
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(color: const Color(0xFFE5E7EB)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Month header
+          Row(
+            children: [
+              Text('${_monthNames[_month.month]} ${_month.year}',
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+              const Icon(Icons.arrow_drop_down, size: 16),
+              const Spacer(),
+              IconButton(
+                  onPressed: _prevMonth,
+                  icon: const Icon(Icons.arrow_upward, size: 16),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints()),
+              const SizedBox(width: 10),
+              IconButton(
+                  onPressed: _nextMonth,
+                  icon: const Icon(Icons.arrow_downward, size: 16),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints()),
+            ],
+          ),
+          const SizedBox(height: 6),
+          // Day labels
+          Row(children: [
+            _hdr('Tuần'),
+            for (final d in ['H', 'B', 'T', 'N', 'S', 'B', 'C']) _hdr(d),
+          ]),
+          const SizedBox(height: 4),
+          // Week rows
+          ...weeks.map((mon) {
+            final isSel = mon == _selected;
+            return GestureDetector(
+              onTap: () {
+                setState(() => _selected = mon);
+                widget.onWeekSelected(mon);
+              },
+              child: Container(
+                margin: const EdgeInsets.symmetric(vertical: 2),
+                decoration: isSel
+                    ? BoxDecoration(
+                        color: sel,
+                        borderRadius: BorderRadius.circular(6),
+                      )
+                    : null,
+                child: Row(
+                  children: [
+                    _cell('${_isoWeek(mon)}', isSel, true),
+                    ...List.generate(7, (i) {
+                      final d = mon.add(Duration(days: i));
+                      final inMonth = d.month == _month.month;
+                      return _cell('${d.day}', isSel, inMonth);
+                    }),
+                  ],
+                ),
+              ),
+            );
+          }),
+          const SizedBox(height: 8),
+          GestureDetector(
+            onTap: _today,
+            child: const Text('Tuần này',
+                style: TextStyle(
+                    color: Color(0xFF1565C0),
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _hdr(String t) => Expanded(
+        child: Center(
+          child: Text(t,
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11)),
+        ),
+      );
+
+  Widget _cell(String t, bool selected, bool inMonth) => Expanded(
+        child: SizedBox(
+          height: 28,
+          child: Center(
+            child: Text(t,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+                  color: selected
+                      ? Colors.white
+                      : inMonth
+                          ? Colors.black87
+                          : Colors.black26,
+                )),
+          ),
+        ),
+      );
+}
+
 
 Future<void> showWeekViewDialog({
   required BuildContext context,

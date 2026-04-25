@@ -8,6 +8,8 @@ import '../widgets/success_toast.dart';
 import '../widgets/confirm_dialog.dart';
 import 'create_schedule_screen.dart';
 import 'edit_schedule_screen.dart';
+import '../../../core/services/schedule_service.dart';
+import '../../../core/services/auth_service.dart';
 
 class ScheduleScreen extends StatefulWidget {
   const ScheduleScreen({super.key});
@@ -18,6 +20,30 @@ class ScheduleScreen extends StatefulWidget {
 
 class _ScheduleScreenState extends State<ScheduleScreen> {
   DateTime _weekStart = _currentWeekMonday();
+  bool _hasSchedule = false;
+
+  @override
+  void initState() {
+    super.initState();
+    ScheduleStore.init();
+    _checkSchedule();
+  }
+
+  Future<void> _checkSchedule() async {
+    try {
+      final schedule = await ScheduleService.getByWeek(_weekStart);
+      if (schedule != null) {
+        // Cache local
+        final shifts = schedule.shifts
+            .map((s) => s.days)
+            .toList();
+        ScheduleStore.save(_weekStart, shifts);
+      }
+      if (mounted) setState(() { _hasSchedule = schedule != null; });
+    } catch (_) {
+      if (mounted) setState(() { _hasSchedule = ScheduleStore.has(_weekStart); });
+    }
+  }
 
   static DateTime _currentWeekMonday() {
     final now = DateTime.now();
@@ -26,14 +52,21 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   }
 
   void _previousWeek() {
-    setState(() => _weekStart = _weekStart.subtract(const Duration(days: 7)));
+    setState(() {
+      _weekStart = _weekStart.subtract(const Duration(days: 7));
+      _hasSchedule = false;
+    });
+    _checkSchedule();
   }
 
   void _nextWeek() {
-    // Chỉ cho xem tối đa 1 tuần sau tuần hiện tại
     final maxWeek = _currentWeekMonday().add(const Duration(days: 7));
     if (_weekStart.isBefore(maxWeek)) {
-      setState(() => _weekStart = _weekStart.add(const Duration(days: 7)));
+      setState(() {
+        _weekStart = _weekStart.add(const Duration(days: 7));
+        _hasSchedule = false;
+      });
+      _checkSchedule();
     }
   }
 
@@ -45,6 +78,12 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     return normalizedStart == normalizedWeek;
   }
 
+  // Chỉ manager/admin mới được tạo/sửa/xóa lịch
+  bool get _isManager {
+    final role = AuthService.currentUser?['role'] ?? 'staff';
+    return role == 'manager' || role == 'admin';
+  }
+
   // Chỉ cho tạo/sửa/xóa ở tuần hiện tại và 1 tuần sau
   bool get _canEdit {
     final current = _currentWeekMonday();
@@ -52,8 +91,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     return _weekStart == current || _weekStart == nextWeek;
   }
 
-  // Tuần đang xem đã có lịch chưa
-  bool get _hasSchedule => ScheduleStore.has(_weekStart);
+  // Tuần đang xem đã có lịch chưa - dùng state variable từ API check
 
   // Tuần quá khứ (trước tuần hiện tại)
   bool get _isPastWeek => _weekStart.isBefore(_currentWeekMonday());
@@ -83,8 +121,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     onPrevious: _previousWeek,
                     onNext: _nextWeek,
                   ),
-                  if (!_isPastWeek) _buildActionButtons(),
-                  ScheduleTable(weekStart: _weekStart),
+                  if (!_isPastWeek && _isManager) _buildActionButtons(),
+                  ScheduleTable(key: ValueKey('$_weekStart-$_hasSchedule'), weekStart: _weekStart),
                   const SizedBox(height: 12),
                   ShiftSummary(weekStart: _weekStart),
                   const SizedBox(height: 12),
@@ -153,10 +191,17 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (!_hasSchedule && _canEdit)
+            if (_canEdit)
               Expanded(
                 child: ElevatedButton.icon(
-                  onPressed: () async {
+                  onPressed: _hasSchedule ? () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Lịch tuần này đã được tạo'),
+                        duration: Duration(seconds: 2),
+                      ),
+                    );
+                  } : () async {
                     final result = await Navigator.push<String>(
                       context,
                       MaterialPageRoute(
@@ -164,25 +209,42 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                       ),
                     );
                     if (!mounted) return;
-                    if (result == 'saved') setState(() {});
+                    if (result != null) {
+                      try {
+                        setState(() {
+                          _weekStart = DateTime.parse(result);
+                          _hasSchedule = true;
+                        });
+                      } catch (_) {
+                        setState(() => _hasSchedule = true);
+                      }
+                    }
                   },
                   icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Tạo lịch',
+                  label: const Text('Tạo lịch làm việc',
                       textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF3B82F6),
                     foregroundColor: Colors.white,
+                    disabledBackgroundColor: const Color(0xFF3B82F6),
+                    disabledForegroundColor: Colors.white,
                     elevation: 0,
                     padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
                     shape: btnRadius,
                   ),
                 ),
               ),
-            if (!_hasSchedule && _canEdit) const SizedBox(width: 8),
+            if (_canEdit) const SizedBox(width: 8),
             Expanded(
               child: TextButton.icon(
-                onPressed: (_canEdit && _hasSchedule) ? () async {
+                onPressed: _canEdit ? () async {
+                  if (!_hasSchedule) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Chưa có lịch làm để sửa')),
+                    );
+                    return;
+                  }
                   final result = await Navigator.push<String>(
                     context,
                     MaterialPageRoute(
@@ -192,15 +254,15 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   if (!mounted) return;
                   if (result == 'saved') setState(() {});
                 } : null,
-                icon: Icon(Icons.edit_calendar_outlined,
-                    size: 18, color: (_canEdit && _hasSchedule) ? const Color(0xFF166534) : Colors.grey),
-                label: Text('Sửa lịch',
+                icon: const Icon(Icons.edit_calendar_outlined,
+                    size: 18, color: Color(0xFF166534)),
+                label: const Text('Sửa lịch',
                     style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
-                        color: (_canEdit && _hasSchedule) ? const Color(0xFF166534) : Colors.grey)),
+                        color: Color(0xFF166534))),
                 style: TextButton.styleFrom(
-                  backgroundColor: (_canEdit && _hasSchedule) ? const Color(0xFFDCFCE7) : Colors.grey.shade100,
+                  backgroundColor: const Color(0xFFDCFCE7),
                   padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
                   shape: btnRadius,
                 ),
@@ -209,7 +271,13 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             const SizedBox(width: 8),
             Expanded(
               child: TextButton.icon(
-                onPressed: (_canEdit && _hasSchedule) ? () async {
+                onPressed: _canEdit ? () async {
+                  if (!_hasSchedule) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Chưa có lịch làm để xóa')),
+                    );
+                    return;
+                  }
                   final confirmed = await showConfirmDialog(
                     context: context,
                     title: 'Xác nhận xóa?',
@@ -221,20 +289,32 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   );
                   if (!mounted) return;
                   if (confirmed) {
-                    ScheduleStore.clear(_weekStart);
-                    setState(() {});
-                    showSuccessToast(context, 'Xóa lịch làm thành công');
+                    try {
+                      await ScheduleService.delete(_weekStart);
+                      ScheduleStore.clear(_weekStart);
+                      if (mounted) {
+                        setState(() => _hasSchedule = false);
+                        showSuccessToast(context, 'Xóa lịch làm thành công');
+                      }
+                    } catch (e) {
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Lỗi: ${e.toString()}'),
+                              backgroundColor: Colors.red),
+                        );
+                      }
+                    }
                   }
                 } : null,
-                icon: Icon(Icons.delete_outline,
-                    size: 18, color: (_canEdit && _hasSchedule) ? const Color(0xFF991B1B) : Colors.grey),
-                label: Text('Xóa lịch',
+                icon: const Icon(Icons.delete_outline,
+                    size: 18, color: Color(0xFF991B1B)),
+                label: const Text('Xóa lịch',
                     style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
-                        color: (_canEdit && _hasSchedule) ? const Color(0xFF991B1B) : Colors.grey)),
+                        color: Color(0xFF991B1B))),
                 style: TextButton.styleFrom(
-                  backgroundColor: (_canEdit && _hasSchedule) ? const Color(0xFFFFE4E6) : Colors.grey.shade100,
+                  backgroundColor: const Color(0xFFFFE4E6),
                   padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
                   shape: btnRadius,
                 ),

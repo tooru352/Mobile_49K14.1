@@ -4,33 +4,11 @@ import '../widgets/week_picker.dart';
 import '../models/schedule_data.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/success_toast.dart';
+import '../../../core/services/schedule_service.dart';
+import '../../../core/services/user_service.dart';
+import '../../../core/models/schedule_model.dart';
 
 // ── Data ──────────────────────────────────────────────────────────────────────
-
-class _Employee {
-  final String name;
-  final String role;
-  final Color avatarColor;
-
-  const _Employee({required this.name, required this.role, required this.avatarColor});
-
-  String get initial => name.trim().split(' ').last[0].toUpperCase();
-}
-
-const List<_Employee> _employees = [
-  _Employee(name: 'Đại Trung Tuấn',      role: 'Bảo vệ',              avatarColor: Color(0xFF5C6BC0)),
-  _Employee(name: 'Hoàng Hải Yến',        role: 'Lễ tân',              avatarColor: Color(0xFF26A69A)),
-  _Employee(name: 'Nguyễn Lê Bảo Hân',   role: 'Lễ tân',              avatarColor: Color(0xFFEF5350)),
-  _Employee(name: 'Vũ Nguyễn Đức Trinh', role: 'Lễ tân',              avatarColor: Color(0xFF5C6BC0)),
-  _Employee(name: 'Dương Thị Quỳnh',      role: 'Lễ tân',              avatarColor: Color(0xFFFF7043)),
-  _Employee(name: 'Lê Quang Hải',         role: 'Chuyên viên bảo trì', avatarColor: Color(0xFFAB47BC)),
-  _Employee(name: 'Hoài Lâm',             role: 'Lễ tân',              avatarColor: Color(0xFF26C6DA)),
-  _Employee(name: 'Nguyễn Lê Minh Châu', role: 'Lễ tân',              avatarColor: Color(0xFF66BB6A)),
-  _Employee(name: 'Nguyễn Thị Ánh Thu',  role: 'Lễ tân',              avatarColor: Color(0xFF5C6BC0)),
-  _Employee(name: 'Lê Hoàng Bảo Châu',   role: 'Lễ tân',              avatarColor: Color(0xFF66BB6A)),
-  _Employee(name: 'Phạm Phú Huyền',       role: 'Lễ tân',              avatarColor: Color(0xFF42A5F5)),
-  _Employee(name: 'Lê Ánh Nguyệt',        role: 'Lễ tân',              avatarColor: Color(0xFFEC407A)),
-];
 
 const List<String> _dayLabels = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 const List<String> _shiftOptions = ['M5', 'A1', 'E9', 'M6SS', 'DO'];
@@ -50,10 +28,12 @@ const Map<String, Color> _shiftTextColors = {
   'DO':   Color(0xFFB91C1C),
 };
 
-const double _nameColWidth = 160.0;
-const double _dayColWidth  = 54.0;
-const double _rowHeight    = 64.0;
-const double _headerHeight = 36.0;
+const List<Color> _avatarColors = [
+  Color(0xFF5C6BC0), Color(0xFF26A69A), Color(0xFFEF5350),
+  Color(0xFFFF7043), Color(0xFFAB47BC), Color(0xFF26C6DA),
+  Color(0xFF66BB6A), Color(0xFF42A5F5), Color(0xFFEC407A),
+  Color(0xFFFFA726), Color(0xFF78909C), Color(0xFF8D6E63),
+];
 
 // ── Screen ────────────────────────────────────────────────────────────────────
 
@@ -67,14 +47,53 @@ class CreateScheduleScreen extends StatefulWidget {
 
 class _CreateScheduleScreenState extends State<CreateScheduleScreen> {
   late List<List<String?>> _schedules;
-  final ScrollController _hScroll = ScrollController();
   late DateTime _weekStart;
+  bool _showCalendar = false;
+  final _weekSelectorKey = GlobalKey();
+  final _scrollController = ScrollController();
+
+  // Employees từ API
+  List<ScheduleEmployee> _employees = [];
+  bool _loadingEmployees = true;
+  String? _loadError;
 
   @override
   void initState() {
     super.initState();
     _weekStart = weekMonday(widget.weekStart);
-    _schedules = List.generate(_employees.length, (_) => List.filled(7, null));
+    _schedules = [];
+    _scrollController.addListener(_closeOverlay);
+    _fetchEmployees();
+  }
+
+  Future<void> _fetchEmployees() async {
+    try {
+      final users = await UserService.getUsers();
+      final employees = users
+          .where((u) => (u['role'] ?? 'staff') == 'staff')
+          .map((u) => ScheduleEmployee(
+                id: u['_id'] ?? '',
+                name: u['name'] ?? '',
+                jobTitle: u['jobTitle'],
+                department: u['department'],
+                avatarUrl: u['avatarUrl'],
+              ))
+          .toList();
+      if (mounted) {
+        setState(() {
+          _employees = employees;
+          _schedules = List.generate(employees.length, (_) => List.filled(7, null));
+          _loadingEmployees = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _loadError = e.toString();
+          _loadingEmployees = false;
+        });
+      }
+    }
   }
 
   Map<String, int> get _shiftCounts {
@@ -96,11 +115,17 @@ class _CreateScheduleScreenState extends State<CreateScheduleScreen> {
     if (box == null) return;
     final offset = box.localToGlobal(Offset.zero);
     final size = box.size;
+    final screenWidth = MediaQuery.of(context).size.width;
+
+    final dropdownWidth = size.width;
+    // Căn giữa dropdown theo ô, nhưng không vượt ra ngoài màn hình
+    double left = offset.dx + (size.width - dropdownWidth) / 2;
+    if (left < 8) left = 8;
+    if (left + dropdownWidth > screenWidth - 8) left = screenWidth - dropdownWidth - 8;
 
     _overlayEntry = OverlayEntry(
       builder: (_) => Stack(
         children: [
-          // tap outside to close
           Positioned.fill(
             child: GestureDetector(
               onTap: _closeOverlay,
@@ -109,10 +134,10 @@ class _CreateScheduleScreenState extends State<CreateScheduleScreen> {
             ),
           ),
           Positioned(
-            left: offset.dx + (size.width - 52) / 2,
-            top: offset.dy + size.height + 2,
+            left: left,
+            top: offset.dy + size.height + 4,
             child: _ShiftDropdown(
-              cellWidth: size.width,
+              dropdownWidth: dropdownWidth,
               current: _schedules[empIdx][dayIdx],
               onSelected: (shift) {
                 setState(() => _schedules[empIdx][dayIdx] = shift);
@@ -131,10 +156,79 @@ class _CreateScheduleScreenState extends State<CreateScheduleScreen> {
     _overlayEntry = null;
   }
 
+  OverlayEntry? _toastEntry;
+
+  void _showErrorToast(BuildContext context) {
+    _toastEntry?.remove();
+    _toastEntry = null;
+
+    _toastEntry = OverlayEntry(
+      builder: (_) => Positioned(
+        top: MediaQuery.of(context).padding.top + kToolbarHeight + 8,
+        left: 16,
+        right: 16,
+        child: Material(
+          color: Colors.transparent,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(30),
+              border: Border.all(color: const Color(0xFFE5E7EB)),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.08),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: const BoxDecoration(
+                    color: Color(0xFFFFE4E6),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.close, color: Colors.red, size: 16),
+                ),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Text('Vui lòng điền đầy đủ thông tin',
+                      style: TextStyle(
+                          color: Colors.black87,
+                          fontWeight: FontWeight.w500,
+                          fontSize: 14)),
+                ),
+                GestureDetector(
+                  onTap: () {
+                    _toastEntry?.remove();
+                    _toastEntry = null;
+                  },
+                  child: const Icon(Icons.close, color: Colors.grey, size: 18),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    Overlay.of(context).insert(_toastEntry!);
+
+    Future.delayed(const Duration(seconds: 3), () {
+      _toastEntry?.remove();
+      _toastEntry = null;
+    });
+  }
+
   @override
   void dispose() {
     _closeOverlay();
-    _hScroll.dispose();
+    _toastEntry?.remove();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -144,20 +238,83 @@ class _CreateScheduleScreenState extends State<CreateScheduleScreen> {
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: _buildAppBar(),
-      body: Column(
+      body: Stack(
         children: [
-          _buildWeekSelector(),
-          const Divider(height: 1),
-          Expanded(
-            child: SingleChildScrollView(
-              child: Column(
-                children: [
-                  _buildStickyTable(),
-                  _buildBottom(counts),
-                ],
+          Column(
+            children: [
+              _buildWeekSelector(),
+              const Divider(height: 1),
+              Expanded(
+                child: _loadingEmployees
+                    ? const Center(child: CircularProgressIndicator())
+                    : _loadError != null
+                        ? Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.wifi_off, size: 48, color: Colors.grey),
+                                const SizedBox(height: 12),
+                                Text(_loadError!, style: const TextStyle(color: Colors.grey)),
+                                const SizedBox(height: 12),
+                                ElevatedButton(
+                                  onPressed: () {
+                                    setState(() { _loadingEmployees = true; _loadError = null; });
+                                    _fetchEmployees();
+                                  },
+                                  child: const Text('Thử lại'),
+                                ),
+                              ],
+                            ),
+                          )
+                        : NotificationListener<ScrollNotification>(
+                            onNotification: (notification) {
+                              if (notification is ScrollUpdateNotification) {
+                                _closeOverlay();
+                              }
+                              return false;
+                            },
+                            child: SingleChildScrollView(
+                              controller: _scrollController,
+                              child: Column(
+                                children: [
+                                  _buildStickyTable(),
+                                  _buildBottom(counts),
+                                ],
+                              ),
+                            ),
+                          ),
+              ),
+            ],
+          ),
+          // Calendar overlay đè lên danh sách
+          if (_showCalendar)
+            Positioned(
+              right: 16,
+              top: 90,
+              width: MediaQuery.of(context).size.width * 0.65, // ngay bên dưới ô chọn tuần
+              child: Material(
+                elevation: 8,
+                borderRadius: BorderRadius.circular(4),
+                child: WeekPickerInline(
+                  initialWeek: _weekStart,
+                  onWeekSelected: (picked) {
+                    setState(() {
+                      _weekStart = picked;
+                      _showCalendar = false;
+                    });
+                  },
+                ),
               ),
             ),
-          ),
+          // Tap outside để đóng calendar
+          if (_showCalendar)
+            Positioned.fill(
+              child: GestureDetector(
+                onTap: () => setState(() => _showCalendar = false),
+                behavior: HitTestBehavior.translucent,
+                child: const SizedBox.expand(),
+              ),
+            ),
         ],
       ),
     );
@@ -221,29 +378,38 @@ class _CreateScheduleScreenState extends State<CreateScheduleScreen> {
           const SizedBox(height: 8),
           Row(
             children: [
-              const Text('Chọn tuần: ',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
-              GestureDetector(
-                onTap: () async {
-                  final picked = await showWeekPicker(
-                    context: context,
-                    initialWeek: _weekStart,
-                  );
-                  if (picked != null) setState(() => _weekStart = picked);
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                      border: Border.all(color: Colors.grey.shade300),
-                      borderRadius: BorderRadius.circular(6)),
-                  child: Row(
-                    children: [
-                      Text('Week ${weekNum.toString().padLeft(2, '0')}, ${_weekStart.year}',
-                          style: const TextStyle(fontSize: 13)),
-                      const SizedBox(width: 6),
-                      const Icon(Icons.calendar_today_outlined,
-                          size: 14, color: Colors.grey),
-                    ],
+              const Text('Chọn tuần:',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: Colors.grey)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: GestureDetector(
+                  key: _weekSelectorKey,
+                  onTap: () => setState(() => _showCalendar = !_showCalendar),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: _showCalendar
+                            ? const Color(0xFF1565C0)
+                            : const Color(0xFFE5E7EB),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Text(
+                          'Week ${weekNum.toString().padLeft(2, '0')}, ${_weekStart.year}',
+                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                        ),
+                        const Spacer(),
+                        Icon(
+                          Icons.calendar_today_outlined,
+                          size: 18,
+                          color: _showCalendar ? const Color(0xFF1565C0) : Colors.grey,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -261,149 +427,110 @@ class _CreateScheduleScreenState extends State<CreateScheduleScreen> {
   }
 
   Widget _buildStickyTable() {
-    // Tính chiều cao cố định để không cần scroll dọc bên trong
-    final totalHeight = _headerHeight + _rowHeight * _employees.length;
-    return SizedBox(
-      height: totalHeight,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Fixed left column
-          SizedBox(
-            width: _nameColWidth,
-            child: Column(
-              children: [
-                _nameHeader(),
-                ...List.generate(_employees.length, (i) => _nameCell(i)),
-              ],
-            ),
-          ),
-          // Scrollable day columns
-          Expanded(
-            child: SingleChildScrollView(
-              controller: _hScroll,
-              scrollDirection: Axis.horizontal,
-              child: SizedBox(
-                width: _dayColWidth * _dayLabels.length,
-                child: Column(
-                  children: [
-                    _dayHeaderRow(),
-                    ...List.generate(_employees.length, (i) => _dayRow(i)),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
+    return ListView.separated(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      itemCount: _employees.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 10),
+      itemBuilder: (_, i) => _employeeCard(i),
     );
   }
 
-  Widget _nameHeader() {
-    return Container(
-      height: _headerHeight,
-      alignment: Alignment.centerLeft,
-      padding: const EdgeInsets.only(left: 12),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(bottom: BorderSide(color: Color(0xFFEEEEEE))),
-      ),
-      child: const Text('NHÂN VIÊN',
-          style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.black45)),
-    );
-  }
-
-  Widget _nameCell(int i) {
-    final emp = _employees[i];
-    return Container(
-      height: _rowHeight,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(bottom: BorderSide(color: Color(0xFFEEEEEE))),
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 15,
-            backgroundColor: emp.avatarColor,
-            child: Text(emp.initial,
-                style: const TextStyle(
-                    color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(emp.name,
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
-                    overflow: TextOverflow.ellipsis),
-                Text(emp.role,
-                    style: const TextStyle(fontSize: 10, color: Colors.grey),
-                    overflow: TextOverflow.ellipsis),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _dayHeaderRow() {
-    return SizedBox(
-      height: _headerHeight,
-      child: Row(
-        children: _dayLabels.map((d) => Container(
-          width: _dayColWidth,
-          decoration: const BoxDecoration(
+  Widget _employeeCard(int empIdx) {
+    final emp = _employees[empIdx];
+    final avatarColor = _avatarColors[empIdx % _avatarColors.length];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final cardWidth = constraints.maxWidth;
+        final cellWidth = (cardWidth - 24 - 4 * 6) / 7;
+        return Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
             color: Colors.white,
-            border: Border(bottom: BorderSide(color: Color(0xFFEEEEEE))),
-          ),
-          alignment: Alignment.center,
-          child: Text(d,
-              style: const TextStyle(
-                  fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF1565C0))),
-        )).toList(),
-      ),
-    );
-  }
-
-  Widget _dayRow(int empIdx) {
-    return SizedBox(
-      height: _rowHeight,
-      child: Row(
-        children: List.generate(_dayLabels.length, (dayIdx) {
-          final shift = _schedules[empIdx][dayIdx];
-          final key = GlobalKey();
-          return GestureDetector(
-            onTap: () => _pickShift(empIdx, dayIdx, key),
-            child: Container(
-              key: key,
-              width: _dayColWidth,
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                border: Border(bottom: BorderSide(color: Color(0xFFEEEEEE))),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFE5E7EB)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.04),
+                blurRadius: 6,
+                offset: const Offset(0, 2),
               ),
-              alignment: Alignment.center,
-              child: shift == null
-                  ? Container(
-                      width: 44,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF3F4F6),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      alignment: Alignment.center,
-                      child: const Text('---',
-                          style: TextStyle(color: Colors.grey, fontSize: 13)),
-                    )
-                  : _ShiftBadge(shift: shift),
-            ),
-          );
-        }),
-      ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: avatarColor,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(emp.initial,
+                        style: const TextStyle(
+                            color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18)),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(emp.name,
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                            overflow: TextOverflow.ellipsis),
+                        Text(emp.jobTitle ?? emp.department ?? '',
+                            style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: _dayLabels.map((d) => SizedBox(
+                  width: cellWidth,
+                  child: Text(d,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.grey)),
+                )).toList(),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: List.generate(_dayLabels.length, (dayIdx) {
+                  final shift = _schedules[empIdx][dayIdx];
+                  final key = GlobalKey();
+                  return GestureDetector(
+                    onTap: () => _pickShift(empIdx, dayIdx, key),
+                    child: shift == null
+                        ? Container(
+                            key: key,
+                            width: cellWidth,
+                            height: 34,
+                            margin: const EdgeInsets.symmetric(horizontal: 1),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF3F4F6),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            alignment: Alignment.center,
+                            child: const Text('---',
+                                style: TextStyle(color: Colors.grey, fontSize: 11)),
+                          )
+                        : _ShiftBadge(key: key, shift: shift, width: cellWidth),
+                  );
+                }),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -412,46 +539,53 @@ class _CreateScheduleScreenState extends State<CreateScheduleScreen> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Divider(height: 1),
+        // Tổng số ca - box tối bo góc
         Container(
-          color: const Color(0xFF1E1B4B),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            color: const Color(0xFF1E1B4B),
+            borderRadius: BorderRadius.circular(14),
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text('TỔNG SỐ CA LÀM VIỆC',
                   style: TextStyle(
-                      color: Colors.white70, fontSize: 11, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
+                      color: Colors.white60, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5)),
+              const SizedBox(height: 12),
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: _shiftOptions.map((s) {
                   final bg = _shiftColors[s]!;
                   final fg = _shiftTextColors[s]!;
-                  return Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                        decoration: BoxDecoration(
-                            color: bg, borderRadius: BorderRadius.circular(5)),
-                        child: Text(s,
-                            style: TextStyle(
-                              color: fg, fontSize: 9, fontWeight: FontWeight.bold,
-                            )),
-                      ),
-                      const SizedBox(width: 4),
-                      Text('${counts[s] ?? 0}',
-                          style: const TextStyle(
-                              color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
-                    ],
+                  return Expanded(
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+                          decoration: BoxDecoration(
+                              color: bg, borderRadius: BorderRadius.circular(8)),
+                          child: Text(s,
+                              style: TextStyle(
+                                color: fg, fontSize: 10, fontWeight: FontWeight.bold,
+                              )),
+                        ),
+                        const SizedBox(width: 4),
+                        Text('${counts[s] ?? 0}',
+                            style: const TextStyle(
+                                color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
+                      ],
+                    ),
                   );
                 }).toList(),
               ),
             ],
           ),
         ),
+        // Nút Hủy / Lưu
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
           child: Row(
             children: [
               Expanded(
@@ -474,46 +608,71 @@ class _CreateScheduleScreenState extends State<CreateScheduleScreen> {
                   style: OutlinedButton.styleFrom(
                     backgroundColor: const Color(0xFF6B7280),
                     side: BorderSide.none,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
                   child: const Text('Hủy tạo',
-                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: ElevatedButton(
                   onPressed: () async {
+                    final hasEmpty = _schedules.any((row) => row.any((s) => s == null));
+                    if (hasEmpty) {
+                      if (!context.mounted) return;
+                      _showErrorToast(context);
+                      return;
+                    }
                     final confirmed = await showConfirmDialog(
                       context: context,
                       title: 'Xác nhận lưu lịch?',
                       message: 'Bạn có chắc chắn muốn lưu lịch làm này không?',
                     );
                     if (confirmed) {
-                      ScheduleStore.save(_weekStart, _schedules);
-                      if (context.mounted) {
-                        showSuccessToast(context, 'Thêm lịch thành công');
-                        await Future.delayed(const Duration(milliseconds: 800));
-                        Navigator.pop(context, 'saved');
+                      try {
+                        final shifts = ScheduleService.toApiShifts(
+                          _employees.map((e) => e.id).toList(),
+                          _schedules,
+                        );
+                        await ScheduleService.create(
+                          weekStart: _weekStart,
+                          shifts: shifts,
+                        );
+                        // Cũng lưu local để hiển thị ngay
+                        ScheduleStore.save(_weekStart, _schedules);
+                        if (context.mounted) {
+                          showSuccessToast(context, 'Thêm lịch thành công');
+                          await Future.delayed(const Duration(milliseconds: 800));
+                          Navigator.pop(context, _weekStart.toIso8601String());
+                        }
+                      } catch (e) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('Lỗi: ${e.toString()}'),
+                                backgroundColor: Colors.red),
+                          );
+                        }
                       }
                     }
                   },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF7C3AED),
                     foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
                   child: const Text('Lưu lịch làm việc',
-                      style: TextStyle(fontWeight: FontWeight.bold)),
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                 ),
               ),
             ],
           ),
         ),
+        // Chú thích
         const ShiftLegend(),
-        const SizedBox(height: 10),
+        const SizedBox(height: 16),
       ],
     );
   }
@@ -523,17 +682,21 @@ class _CreateScheduleScreenState extends State<CreateScheduleScreen> {
 
 class _ShiftBadge extends StatelessWidget {
   final String shift;
-  const _ShiftBadge({required this.shift});
+  final double? width;
+  const _ShiftBadge({super.key, required this.shift, this.width});
 
   @override
   Widget build(BuildContext context) {
     final bg = _shiftColors[shift] ?? Colors.grey;
     final fg = _shiftTextColors[shift] ?? Colors.white;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(6)),
+      width: width,
+      height: 34,
+      margin: const EdgeInsets.symmetric(horizontal: 1),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(8)),
+      alignment: Alignment.center,
       child: Text(shift,
-          style: TextStyle(color: fg, fontSize: 9, fontWeight: FontWeight.bold)),
+          style: TextStyle(color: fg, fontSize: 10, fontWeight: FontWeight.bold)),
     );
   }
 }
@@ -542,10 +705,10 @@ class _ShiftBadge extends StatelessWidget {
 
 class _ShiftDropdown extends StatelessWidget {
   final String? current;
-  final double cellWidth;
+  final double dropdownWidth;
   final ValueChanged<String?> onSelected;
 
-  const _ShiftDropdown({required this.current, required this.cellWidth, required this.onSelected});
+  const _ShiftDropdown({required this.current, required this.dropdownWidth, required this.onSelected});
 
   @override
   Widget build(BuildContext context) {
@@ -553,8 +716,8 @@ class _ShiftDropdown extends StatelessWidget {
       elevation: 8,
       borderRadius: BorderRadius.circular(12),
       child: Container(
-        width: cellWidth,
-        padding: const EdgeInsets.symmetric(vertical: 4),
+        width: dropdownWidth,
+        padding: const EdgeInsets.symmetric(vertical: 6),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(12),
@@ -570,9 +733,9 @@ class _ShiftDropdown extends StatelessWidget {
               return GestureDetector(
                 onTap: () => onSelected(s),
                 child: Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                  margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                   width: double.infinity,
-                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  padding: const EdgeInsets.symmetric(vertical: 6),
                   decoration: BoxDecoration(
                     color: bg,
                     borderRadius: BorderRadius.circular(8),
@@ -581,21 +744,10 @@ class _ShiftDropdown extends StatelessWidget {
                   alignment: Alignment.center,
                   child: Text(s,
                       style: TextStyle(
-                          color: fg, fontWeight: FontWeight.bold, fontSize: 13)),
+                          color: fg, fontWeight: FontWeight.bold, fontSize: 11)),
                 ),
               );
             }),
-            if (current != null) ...[
-              const Divider(height: 6),
-              GestureDetector(
-                onTap: () => onSelected(null),
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 4),
-                  child: Text('Xóa ca',
-                      style: TextStyle(color: Colors.grey, fontSize: 11)),
-                ),
-              ),
-            ],
           ],
         ),
       ),
