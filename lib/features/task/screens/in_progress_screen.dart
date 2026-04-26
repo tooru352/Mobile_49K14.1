@@ -18,6 +18,13 @@ class _InProgressScreenState extends State<InProgressScreen> {
     _load();
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Reload mỗi khi màn hình được hiển thị lại
+    _load();
+  }
+
   Future<void> _load() async {
     try {
       setState(() => _isLoading = true);

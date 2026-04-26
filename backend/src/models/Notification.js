@@ -14,7 +14,7 @@ const notificationSchema = new mongoose.Schema(
     },
     type: {
       type: String,
-      enum: ['like_post', 'comment_post', 'share_post', 'mention', 'like_comment', 'task_assigned', 'task_completed', 'schedule_created', 'system'],
+      enum: ['like_post', 'comment_post', 'share_post', 'mention', 'like_comment', 'task_assigned', 'task_accepted', 'task_rejected', 'task_completed', 'schedule_created', 'system'],
       required: true,
     },
     message: {

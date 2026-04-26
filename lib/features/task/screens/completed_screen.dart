@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:group2_mobile/features/task/screens/notification_screen.dart';
+import 'package:group2_mobile/features/task/screens/task_detail_screen.dart';
 import '../../../core/services/task_service.dart';
 
 class CompletedScreen extends StatefulWidget {
@@ -99,34 +100,52 @@ class _CompletedScreenState extends State<CompletedScreen> {
                       ..._tasks.map((t) {
                         final confirmedBy = t['confirmedBy'] as Map<String, dynamic>? ?? {};
                         final confirmedName = confirmedBy['name'] as String? ?? 'Hệ thống';
-                        return Container(
-                          margin: const EdgeInsets.only(bottom: 12),
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16),
-                              boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 2))]),
-                          child: Row(children: [
-                            Container(padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(color: Colors.green.shade50, shape: BoxShape.circle),
-                                child: Icon(Icons.check_circle, color: Colors.green.shade600, size: 28)),
-                            const SizedBox(width: 16),
-                            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Text(t['title'] ?? '', style: const TextStyle(color: Colors.black, fontSize: 15, fontWeight: FontWeight.w600)),
-                              const SizedBox(height: 6),
-                              Row(children: [
-                                Icon(Icons.access_time, size: 14, color: Colors.grey.shade600),
-                                const SizedBox(width: 4),
-                                Text(_formatDate(t['completedAt'] as String?), style: TextStyle(color: Colors.grey.shade600, fontSize: 12)),
+                        final taskId = t['_id'] as String?;
+                        
+                        return GestureDetector(
+                          onTap: () {
+                            if (taskId != null) {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => TaskDetailScreen(taskId: taskId),
+                                ),
+                              ).then((_) => _load()); // Reload sau khi quay về
+                            }
+                          },
+                          child: Container(
+                            margin: const EdgeInsets.only(bottom: 12),
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16),
+                                boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 2))]),
+                            child: Row(children: [
+                              Container(padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(color: Colors.green.shade50, shape: BoxShape.circle),
+                                  child: Icon(Icons.check_circle, color: Colors.green.shade600, size: 28)),
+                              const SizedBox(width: 16),
+                              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                Text(t['title'] ?? '', style: const TextStyle(color: Colors.black, fontSize: 15, fontWeight: FontWeight.w600)),
+                                const SizedBox(height: 6),
+                                Row(children: [
+                                  Icon(Icons.access_time, size: 14, color: Colors.grey.shade600),
+                                  const SizedBox(width: 4),
+                                  Text(_formatDate(t['completedAt'] as String?), style: TextStyle(color: Colors.grey.shade600, fontSize: 12)),
+                                ]),
+                                const SizedBox(height: 4),
+                                Row(children: [
+                                  Icon(Icons.verified_user, size: 14, color: Colors.blue.shade600),
+                                  const SizedBox(width: 4),
+                                  Text('Xác nhận bởi: $confirmedName',
+                                      style: TextStyle(color: Colors.blue.shade700, fontSize: 12, fontWeight: FontWeight.w500)),
+                                ]),
+                              ])),
+                              Column(children: [
+                                Text(_formatTime(t['completedAt'] as String?), style: TextStyle(color: Colors.grey.shade500, fontSize: 12)),
+                                const SizedBox(height: 4),
+                                Icon(Icons.arrow_forward_ios, size: 16, color: Colors.grey.shade400),
                               ]),
-                              const SizedBox(height: 4),
-                              Row(children: [
-                                Icon(Icons.verified_user, size: 14, color: Colors.blue.shade600),
-                                const SizedBox(width: 4),
-                                Text('Xác nhận bởi: $confirmedName',
-                                    style: TextStyle(color: Colors.blue.shade700, fontSize: 12, fontWeight: FontWeight.w500)),
-                              ]),
-                            ])),
-                            Text(_formatTime(t['completedAt'] as String?), style: TextStyle(color: Colors.grey.shade500, fontSize: 12)),
-                          ]),
+                            ]),
+                          ),
                         );
                       }).toList(),
                   ]),

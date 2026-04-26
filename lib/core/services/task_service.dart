@@ -58,4 +58,19 @@ class TaskService {
   static Future<void> deleteTask(String id) async {
     await ApiClient.delete('/tasks/$id');
   }
+
+  static Future<List<dynamic>> getPendingAcceptanceTasks() async {
+    final res = await ApiClient.get('/tasks/pending-acceptance');
+    return res['data'] as List;
+  }
+
+  static Future<Map<String, dynamic>> acceptTask(String id) async {
+    final res = await ApiClient.post('/tasks/$id/accept', {});
+    return res;
+  }
+
+  static Future<Map<String, dynamic>> rejectTask(String id, String reason) async {
+    final res = await ApiClient.post('/tasks/$id/reject', {'reason': reason});
+    return res;
+  }
 }
