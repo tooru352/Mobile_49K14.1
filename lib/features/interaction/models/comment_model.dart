@@ -1,10 +1,12 @@
 class CommentModel {
   final String id;
+  final String postId;
   final String authorName;
   final String authorInitials;
   final int avatarColorValue;
-  final String? avatarUrl; // avatar thật từ API
+  final String? avatarUrl;
   String content;
+  final String? imagePath;
   final String timeAgo;
   final String? createdAt;
   final bool isOwner;
@@ -16,11 +18,13 @@ class CommentModel {
 
   CommentModel({
     required this.id,
+    required this.postId,
     required this.authorName,
     required this.authorInitials,
     required this.avatarColorValue,
     this.avatarUrl,
     required this.content,
+    this.imagePath,
     required this.timeAgo,
     this.createdAt,
     this.isOwner = false,

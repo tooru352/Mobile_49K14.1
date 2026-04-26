@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/services/post_service.dart';
+import '../../../core/services/api_client.dart';
 
 class LikesScreen extends StatefulWidget {
   final String postId;
@@ -65,10 +66,17 @@ class _LikesScreenState extends State<LikesScreen> {
                         final initials = name.isNotEmpty
                             ? name.trim().split(' ').map((w) => w[0]).take(2).join().toUpperCase() : '?';
                         final jobTitle = u['jobTitle'] as String? ?? u['department'] as String? ?? '';
+                        final avatarUrl = u['avatarUrl'] as String?;
+                        final avatarImage = avatarUrl != null
+                            ? NetworkImage(ApiClient.resolveUrl(avatarUrl))
+                            : null;
                         return ListTile(
                           leading: CircleAvatar(
                             backgroundColor: const Color(0xFF1565C0),
-                            child: Text(initials, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
+                            backgroundImage: avatarImage,
+                            child: avatarImage == null
+                                ? Text(initials, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13))
+                                : null,
                           ),
                           title: Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
                           subtitle: Text(jobTitle, style: TextStyle(color: Colors.grey[500], fontSize: 12)),

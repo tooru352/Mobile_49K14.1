@@ -3,21 +3,23 @@ const router = express.Router();
 const { getUsers, getUserById, updateUser, deleteUser } = require('../controllers/user.controller');
 const { protect, requireAdmin } = require('../middleware/auth.middleware');
 const upload = require('../middleware/upload.middleware');
-
-/**
- * Routes quản lý người dùng.
- * Base path: /api/users
- * Tất cả routes đều yêu cầu token hợp lệ (middleware protect).
- *
- * Phân quyền chi tiết được xử lý trong controller:
- *   GET  /              - Lấy danh sách users (tất cả roles)
- *   GET  /:id           - Lấy chi tiết user (tất cả roles)
- *   PATCH /:id          - Cập nhật user (staff: chính mình, manager/admin: người khác)
- *   DELETE /:id         - Soft delete user (chỉ admin)
- */
+const { uploadToCloudinary } = require('../middleware/upload.middleware');
 
 router.get('/', protect, getUsers);
 router.get('/:id', protect, getUserById);
+
+// Upload avatar riêng lên Cloudinary — folder fourpoint/avatars
+router.post('/upload-avatar', protect, upload.single('image'), async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'No file uploaded' });
+    }
+    const url = await uploadToCloudinary(req.file.buffer, 'fourpoint/avatars');
+    res.json({ success: true, url });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
 
 // upload.single('avatar') xử lý multipart/form-data nếu có upload ảnh đại diện
 router.patch('/:id', protect, upload.single('avatar'), updateUser);

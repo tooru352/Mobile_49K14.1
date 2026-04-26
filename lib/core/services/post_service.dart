@@ -43,6 +43,11 @@ class PostService {
     return res;
   }
 
+  static Future<Map<String, dynamic>> getPostById(String id) async {
+    final res = await ApiClient.get('/posts/$id');
+    return res['data'] as Map<String, dynamic>;
+  }
+
   static Future<List<dynamic>> getPostLikes(String id) async {
     final res = await ApiClient.get('/posts/$id/likes');
     return res['data'] as List;
@@ -55,7 +60,22 @@ class PostService {
 
   static Future<Map<String, dynamic>> createComment(
       String postId, String content,
-      {String? parentComment}) async {
+      {String? parentComment, String? imagePath}) async {
+    if (imagePath != null) {
+      // Gửi multipart khi có ảnh
+      final fields = <String, String>{
+        if (content.isNotEmpty) 'content': content,
+        if (parentComment != null) 'parentComment': parentComment,
+      };
+      final res = await ApiClient.multipartPost(
+        '/posts/$postId/comments',
+        fields: fields,
+        filePath: imagePath,
+        fileField: 'image',
+      );
+      return res['data'];
+    }
+    // Gửi JSON bình thường khi chỉ có text
     final res = await ApiClient.post('/posts/$postId/comments', {
       'content': content,
       if (parentComment != null) 'parentComment': parentComment,
@@ -72,5 +92,11 @@ class PostService {
     final res = await ApiClient.post(
         '/posts/$postId/comments/$commentId/like', {});
     return res;
+  }
+
+  static Future<List<dynamic>> getCommentLikes(
+      String postId, String commentId) async {
+    final res = await ApiClient.get('/posts/$postId/comments/$commentId/likes');
+    return res['data'] as List;
   }
 }

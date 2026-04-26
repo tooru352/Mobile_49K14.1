@@ -1,24 +1,11 @@
 const multer = require('multer');
-const path = require('path');
-const fs = require('fs');
+const cloudinary = require('../config/cloudinary');
+const { Readable } = require('stream');
 
-const uploadDir = path.join(__dirname, '../../uploads');
-if (!fs.existsSync(uploadDir)) {
-  fs.mkdirSync(uploadDir, { recursive: true });
-}
-
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, uploadDir);
-  },
-  filename: (req, file, cb) => {
-    const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
-    cb(null, `${uniqueSuffix}${path.extname(file.originalname)}`);
-  },
-});
+// Dùng memoryStorage — không lưu file xuống disk
+const storage = multer.memoryStorage();
 
 const fileFilter = (req, file, cb) => {
-  // Chấp nhận theo extension thay vì MIME type (vì Windows có thể gửi MIME không chuẩn)
   const allowedExt = /\.(jpeg|jpg|png|gif|webp|bmp)$/i;
   if (allowedExt.test(file.originalname)) {
     cb(null, true);
@@ -33,4 +20,24 @@ const upload = multer({
   limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB
 });
 
+/**
+ * Upload buffer lên Cloudinary, trả về secure_url
+ * @param {Buffer} buffer
+ * @param {string} folder - thư mục trên Cloudinary
+ * @returns {Promise<string>} URL ảnh
+ */
+const uploadToCloudinary = (buffer, folder = 'fourpoint') => {
+  return new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      { folder, resource_type: 'image' },
+      (error, result) => {
+        if (error) return reject(error);
+        resolve(result.secure_url);
+      }
+    );
+    Readable.from(buffer).pipe(stream);
+  });
+};
+
 module.exports = upload;
+module.exports.uploadToCloudinary = uploadToCloudinary;

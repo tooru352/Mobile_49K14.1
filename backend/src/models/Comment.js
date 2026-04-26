@@ -14,8 +14,12 @@ const commentSchema = new mongoose.Schema(
     },
     content: {
       type: String,
-      required: [true, 'Comment content is required'],
+      default: '',
       trim: true,
+    },
+    imagePath: {
+      type: String,
+      default: null,
     },
     // null = top-level comment, ObjectId = reply to another comment
     parentComment: {

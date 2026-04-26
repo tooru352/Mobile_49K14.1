@@ -4,7 +4,6 @@ import 'package:file_picker/file_picker.dart';
 import '../models/post_model.dart';
 import '../widgets/audience_picker.dart';
 import '../widgets/emotion_picker.dart';
-import '../../../core/services/user_service.dart';
 import '../../../core/services/post_service.dart';
 import '../../../core/services/api_client.dart';
 import '../../../core/services/upload_service.dart';
@@ -26,11 +25,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   EmotionOption? _emotion;
   File? _pickedImage;
   String? _existingImagePath;
-  final List<String> _taggedUsers = [];
   bool get _isEdit => widget.editPost != null;
-
-  // Danh sách user từ API
-  List<Map<String, dynamic>> _allUsers = [];
 
   String get _myName {
     final user = AuthService.currentUser;
@@ -64,17 +59,6 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
         orElse: () => kEmotions.first,
       );
     }
-    if (post != null) _taggedUsers.addAll(post.taggedUsers);
-    _loadUsers();
-  }
-
-  Future<void> _loadUsers() async {
-    try {
-      final data = await UserService.getUsers();
-      setState(() {
-        _allUsers = data.map((u) => u as Map<String, dynamic>).toList();
-      });
-    } catch (_) {}
   }
 
   @override
@@ -118,48 +102,6 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     }
   }
 
-  void _showTagUserDialog() {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
-      builder: (_) => StatefulBuilder(
-        builder: (ctx, setModalState) => Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Nhắc đến người dùng',
-                  style: TextStyle(
-                      fontWeight: FontWeight.bold, fontSize: 16)),
-              const SizedBox(height: 12),
-              ..._allUsers.map((user) {
-                final name = user['name'] as String? ?? '';
-                final tagged = _taggedUsers.contains(name);
-                return CheckboxListTile(
-                  value: tagged,
-                  title: Text(name),
-                  subtitle: Text(user['jobTitle'] as String? ?? '', style: TextStyle(fontSize: 12, color: Colors.grey[500])),
-                  activeColor: const Color(0xFF1565C0),
-                  onChanged: (val) {
-                    setModalState(() {
-                      if (val == true) { _taggedUsers.add(name); }
-                      else { _taggedUsers.remove(name); }
-                    });
-                    setState(() {});
-                  },
-                );
-              }),
-              const SizedBox(height: 8),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   Future<void> _onSubmit() async {
     final text = _contentController.text.trim();
     if (text.isEmpty) {
@@ -197,7 +139,6 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
           'content': text,
           'emotion': _emotion?.label,
           'audience': _audience,
-          'taggedUsers': _taggedUsers,
         });
       } else {
         // Upload ảnh nếu có
@@ -231,7 +172,6 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
           content: text,
           emotion: _emotion?.label,
           audience: _audience,
-          taggedUsers: _taggedUsers,
           imagePath: uploadedImageUrl,
           sharedFrom: widget.sharedPost?.id,
         );
@@ -422,28 +362,6 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                       ),
                     ),
 
-                  // Tagged users
-                  if (_taggedUsers.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Wrap(
-                        spacing: 6,
-                        children: _taggedUsers
-                            .map((u) => Chip(
-                                  label: Text('@$u',
-                                      style: const TextStyle(fontSize: 12)),
-                                  deleteIcon: const Icon(Icons.close,
-                                      size: 14),
-                                  onDeleted: () => setState(
-                                      () => _taggedUsers.remove(u)),
-                                  backgroundColor:
-                                      const Color(0xFFE3F2FD),
-                                  side: BorderSide.none,
-                                ))
-                            .toList(),
-                      ),
-                    ),
-
                   // Content input
                   TextField(
                     controller: _contentController,
@@ -593,20 +511,6 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
               final e = await showEmotionPicker(context);
               if (e != null) setState(() => _emotion = e);
             },
-            dense: true,
-          ),
-          ListTile(
-            leading: Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: const Color(0xFF1565C0).withOpacity(0.1),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: const Icon(Icons.alternate_email,
-                  color: Color(0xFF1565C0), size: 20),
-            ),
-            title: const Text('Nhắc đến người dùng'),
-            onTap: _showTagUserDialog,
             dense: true,
           ),
           const SizedBox(height: 8),

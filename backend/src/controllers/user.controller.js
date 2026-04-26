@@ -1,4 +1,5 @@
 const User = require('../models/User');
+const { uploadToCloudinary } = require('../middleware/upload.middleware');
 
 /**
  * Controller quản lý người dùng.
@@ -101,7 +102,14 @@ const updateUser = async (req, res, next) => {
     }
 
     // Các field cơ bản — ai cũng có thể cập nhật (cho chính mình)
-    const updateData = { name, phone, department, jobTitle, avatarUrl };
+    const updateData = { name, phone, department, jobTitle };
+
+    // Nếu upload file avatar → upload lên Cloudinary
+    if (req.file) {
+      updateData.avatarUrl = await uploadToCloudinary(req.file.buffer, 'fourpoint/avatars');
+    } else if (avatarUrl !== undefined) {
+      updateData.avatarUrl = avatarUrl;
+    }
 
     // Admin: được đổi role, managerId, khóa/mở tài khoản
     if (isAdmin) {

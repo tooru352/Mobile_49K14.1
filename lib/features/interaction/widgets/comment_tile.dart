@@ -10,6 +10,7 @@ class CommentTile extends StatefulWidget {
   final VoidCallback? onDelete;
   final VoidCallback? onEdit;
   final VoidCallback? onLike;
+  final VoidCallback? onShowLikes;
 
   const CommentTile({
     super.key,
@@ -19,6 +20,7 @@ class CommentTile extends StatefulWidget {
     this.onDelete,
     this.onEdit,
     this.onLike,
+    this.onShowLikes,
   });
 
   @override
@@ -80,7 +82,24 @@ class _CommentTileState extends State<CommentTile> {
                                 ],
                               ),
                               const SizedBox(height: 4),
-                              Text(c.content, style: const TextStyle(fontSize: 14, height: 1.4)),
+                              if (c.content.isNotEmpty)
+                                Text(c.content, style: const TextStyle(fontSize: 14, height: 1.4)),
+                              if (c.imagePath != null) ...[
+                                if (c.content.isNotEmpty) const SizedBox(height: 6),
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: Image.network(
+                                    ApiClient.resolveUrl(c.imagePath!),
+                                    width: 200,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) => Container(
+                                      width: 200, height: 120,
+                                      color: Colors.grey[200],
+                                      child: const Icon(Icons.broken_image, color: Colors.grey),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
                         ),
@@ -118,20 +137,23 @@ class _CommentTileState extends State<CommentTile> {
                     ),
                     if (c.likes > 0) ...[
                       const SizedBox(width: 4),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF1565C0),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.thumb_up, size: 10, color: Colors.white),
-                            const SizedBox(width: 2),
-                            Text('${c.likes}',
-                                style: const TextStyle(color: Colors.white, fontSize: 10)),
-                          ],
+                      GestureDetector(
+                        onTap: widget.onShowLikes,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF1565C0),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.thumb_up, size: 10, color: Colors.white),
+                              const SizedBox(width: 2),
+                              Text('${c.likes}',
+                                  style: const TextStyle(color: Colors.white, fontSize: 10)),
+                            ],
+                          ),
                         ),
                       ),
                     ],
