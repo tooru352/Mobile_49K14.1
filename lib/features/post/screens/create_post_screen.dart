@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'dart:typed_data';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import '../models/post_model.dart';
@@ -24,6 +26,8 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   late String _audience;
   EmotionOption? _emotion;
   File? _pickedImage;
+  Uint8List? _pickedBytes;
+  String? _pickedFileName;
   String? _existingImagePath;
   bool get _isEdit => widget.editPost != null;
 
@@ -72,23 +76,49 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.any,
         allowMultiple: false,
+        withData: kIsWeb, // trên web cần bytes
       );
       if (result != null && result.files.isNotEmpty) {
-        final path = result.files.single.path;
-        if (path != null) {
-          // Kiểm tra extension là ảnh
-          final ext = path.split('.').last.toLowerCase();
-          if (['jpg', 'jpeg', 'png', 'gif', 'webp'].contains(ext)) {
-            setState(() {
-              _pickedImage = File(path);
-              _existingImagePath = null;
-            });
-          } else {
+        final file = result.files.single;
+        final fileName = file.name;
+        
+        // Kiểm tra extension là ảnh
+        final ext = fileName.split('.').last.toLowerCase();
+        if (!['jpg', 'jpeg', 'png', 'gif', 'webp'].contains(ext)) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Vui lòng chọn file ảnh (jpg, png, gif)')),
+            );
+          }
+          return;
+        }
+
+        if (kIsWeb) {
+          // Web: dùng bytes
+          if (file.bytes == null) {
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Vui lòng chọn file ảnh (jpg, png, gif)')),
+                const SnackBar(content: Text('Không thể đọc ảnh'), backgroundColor: Colors.red),
               );
             }
+            return;
+          }
+          setState(() {
+            _pickedBytes = Uint8List.fromList(file.bytes!);
+            _pickedFileName = fileName;
+            _pickedImage = null;
+            _existingImagePath = null;
+          });
+        } else {
+          // Mobile: dùng path
+          final path = file.path;
+          if (path != null) {
+            setState(() {
+              _pickedImage = File(path);
+              _pickedBytes = null;
+              _pickedFileName = null;
+              _existingImagePath = null;
+            });
           }
         }
       }
@@ -143,7 +173,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       } else {
         // Upload ảnh nếu có
         String? uploadedImageUrl;
-        if (_pickedImage != null) {
+        if (_pickedImage != null || _pickedBytes != null) {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
@@ -157,7 +187,13 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
               ),
             );
           }
-          uploadedImageUrl = await UploadService.uploadImage(_pickedImage!);
+          
+          if (kIsWeb && _pickedBytes != null) {
+            uploadedImageUrl = await UploadService.uploadImageBytes(_pickedBytes!, _pickedFileName ?? 'image.jpg');
+          } else if (_pickedImage != null) {
+            uploadedImageUrl = await UploadService.uploadImage(_pickedImage!);
+          }
+          
           if (mounted) ScaffoldMessenger.of(context).clearSnackBars();
           debugPrint('UPLOAD RESULT: $uploadedImageUrl');
           if (uploadedImageUrl == null && mounted) {
@@ -419,26 +455,30 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                     ),
 
                   // Image preview
-                  if (_pickedImage != null || _existingImagePath != null)
+                  if (_pickedImage != null || _pickedBytes != null || _existingImagePath != null)
                     Stack(
                       children: [
                         ClipRRect(
                           borderRadius: BorderRadius.circular(8),
-                          child: _pickedImage != null
+                          child: _pickedImage != null && !kIsWeb
                               ? Image.file(_pickedImage!,
                                   width: double.infinity,
                                   fit: BoxFit.cover)
-                              : Image.network(
-                                  _existingImagePath!,
-                                  width: double.infinity,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, __, ___) => Container(
-                                    height: 180,
-                                    color: Colors.grey[200],
-                                    child: const Icon(Icons.broken_image,
-                                        size: 48, color: Colors.grey),
-                                  ),
-                                ),
+                              : _pickedBytes != null
+                                  ? Image.memory(_pickedBytes!,
+                                      width: double.infinity,
+                                      fit: BoxFit.cover)
+                                  : Image.network(
+                                      _existingImagePath!,
+                                      width: double.infinity,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, __, ___) => Container(
+                                        height: 180,
+                                        color: Colors.grey[200],
+                                        child: const Icon(Icons.broken_image,
+                                            size: 48, color: Colors.grey),
+                                      ),
+                                    ),
                         ),
                         Positioned(
                           top: 8,
@@ -446,6 +486,8 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                           child: GestureDetector(
                             onTap: () => setState(() {
                               _pickedImage = null;
+                              _pickedBytes = null;
+                              _pickedFileName = null;
                               _existingImagePath = null;
                             }),
                             child: Container(

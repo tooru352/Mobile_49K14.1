@@ -30,18 +30,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   }
 
   Future<void> _checkSchedule() async {
-    try {
-      final schedule = await ScheduleService.getByWeek(_weekStart);
-      if (schedule != null) {
-        // Cache local
-        final shifts = schedule.shifts
-            .map((s) => s.days)
-            .toList();
-        ScheduleStore.save(_weekStart, shifts);
-      }
-      if (mounted) setState(() { _hasSchedule = schedule != null; });
-    } catch (_) {
-      if (mounted) setState(() { _hasSchedule = ScheduleStore.has(_weekStart); });
+    // ScheduleTable sẽ fetch API và cache vào ScheduleStore
+    // Chỉ cần check cache từ ScheduleStore
+    if (mounted) {
+      setState(() { _hasSchedule = ScheduleStore.has(_weekStart); });
     }
   }
 

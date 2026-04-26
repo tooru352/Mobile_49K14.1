@@ -79,7 +79,6 @@ class _MainScreenState extends State<MainScreen> {
         children: [
           HomeScreen(key: _homeKey),
           const ChatListScreen(),
-          const TaskDashboardScreen(),
           const ScheduleScreen(),
           const SettingsScreen(),
         ],
@@ -137,11 +136,6 @@ class _MainScreenState extends State<MainScreen> {
                 : const Icon(Icons.chat_bubble_outline),
             activeIcon: const Icon(Icons.chat_bubble),
             label: 'Tin nhắn',
-          ),
-          const BottomNavigationBarItem(
-            icon: Icon(Icons.task_outlined),
-            activeIcon: Icon(Icons.task),
-            label: 'Công việc',
           ),
           const BottomNavigationBarItem(
             icon: Icon(Icons.calendar_month_outlined),

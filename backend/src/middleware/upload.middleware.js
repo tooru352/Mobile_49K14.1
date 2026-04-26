@@ -28,10 +28,20 @@ const upload = multer({
  */
 const uploadToCloudinary = (buffer, folder = 'fourpoint') => {
   return new Promise((resolve, reject) => {
+    console.log('🌩️ Cloudinary config:', {
+      cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+      api_key: process.env.CLOUDINARY_API_KEY ? '***' : 'NOT SET',
+      api_secret: process.env.CLOUDINARY_API_SECRET ? '***' : 'NOT SET',
+    });
+    
     const stream = cloudinary.uploader.upload_stream(
       { folder, resource_type: 'image' },
       (error, result) => {
-        if (error) return reject(error);
+        if (error) {
+          console.error('❌ Cloudinary error:', error);
+          return reject(error);
+        }
+        console.log('✅ Cloudinary result:', result.secure_url);
         resolve(result.secure_url);
       }
     );

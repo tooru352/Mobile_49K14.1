@@ -61,8 +61,19 @@ class PostService {
   static Future<Map<String, dynamic>> createComment(
       String postId, String content,
       {String? parentComment, String? imagePath}) async {
+    
+    // Nếu imagePath là URL (đã upload lên Cloudinary), gửi JSON
+    if (imagePath != null && imagePath.startsWith('http')) {
+      final res = await ApiClient.post('/posts/$postId/comments', {
+        'content': content,
+        'imagePath': imagePath,
+        if (parentComment != null) 'parentComment': parentComment,
+      });
+      return res['data'];
+    }
+    
+    // Nếu imagePath là file path local, gửi multipart
     if (imagePath != null) {
-      // Gửi multipart khi có ảnh
       final fields = <String, String>{
         if (content.isNotEmpty) 'content': content,
         if (parentComment != null) 'parentComment': parentComment,
@@ -75,6 +86,7 @@ class PostService {
       );
       return res['data'];
     }
+    
     // Gửi JSON bình thường khi chỉ có text
     final res = await ApiClient.post('/posts/$postId/comments', {
       'content': content,

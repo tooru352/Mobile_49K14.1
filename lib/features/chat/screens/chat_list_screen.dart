@@ -24,8 +24,12 @@ class _ChatListScreenState extends State<ChatListScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
     _setupSocketListener();
+    
+    // Delay 2 giây để đảm bảo backend đã cập nhật isOnline
+    Future.delayed(const Duration(seconds: 2), () {
+      if (mounted) _load();
+    });
   }
 
   @override
@@ -346,6 +350,8 @@ class _ChatListScreenState extends State<ChatListScreen> {
   }
 
   Widget _buildActiveAvatar(_ActiveUser user, bool isFirst) {
+    final myId = AuthService.currentUser?['_id'] as String? ?? '';
+    final isCurrentUser = user.userId == myId;
     final initials = user.name.isNotEmpty
         ? user.name.trim().split(' ').map((w) => w[0]).take(2).join().toUpperCase()
         : '?';
@@ -387,7 +393,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                   padding: const EdgeInsets.all(2),
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    border: isFirst ? Border.all(color: AppColors.error, width: 2.5) : null,
+                    border: isCurrentUser ? Border.all(color: AppColors.error, width: 2.5) : null,
                   ),
                   child: CircleAvatar(
                     radius: 28,

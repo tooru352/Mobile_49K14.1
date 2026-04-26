@@ -47,14 +47,18 @@ const getComments = async (req, res, next) => {
 // POST /api/posts/:postId/comments
 const createComment = async (req, res, next) => {
   try {
-    const { content, parentComment } = req.body;
-    let imagePath = null;
+    const { content, parentComment, imagePath } = req.body;
+    let finalImagePath = null;
+    
+    // Xử lý ảnh: từ file upload hoặc từ URL đã upload
     if (req.file) {
-      imagePath = await uploadToCloudinary(req.file.buffer, 'fourpoint/comments');
+      finalImagePath = await uploadToCloudinary(req.file.buffer, 'fourpoint/comments');
+    } else if (imagePath) {
+      finalImagePath = imagePath; // URL đã upload lên Cloudinary
     }
 
     // Phải có content hoặc ảnh
-    if (!content && !imagePath) {
+    if (!content && !finalImagePath) {
       return res.status(400).json({ success: false, message: 'Comment must have content or image' });
     }
 
@@ -67,7 +71,7 @@ const createComment = async (req, res, next) => {
       post: req.params.postId,
       author: req.user._id,
       content: content || '',
-      imagePath,
+      imagePath: finalImagePath,
       parentComment: parentComment || null,
     });
 

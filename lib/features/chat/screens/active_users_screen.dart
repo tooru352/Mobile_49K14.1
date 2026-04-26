@@ -25,17 +25,26 @@ class _ActiveUsersScreenState extends State<ActiveUsersScreen> {
   Future<void> _loadActiveUsers() async {
     try {
       setState(() => _isLoading = true);
+      debugPrint('🔍 Loading active users...');
       final data = await UserService.getUsers(isOnline: true);
+      debugPrint('📊 Active users response: ${data.length} users');
       final myId = AuthService.currentUser?['_id'] as String? ?? '';
+      debugPrint('👤 My ID: $myId');
       
       setState(() {
+        // Hiển thị tất cả users đang online, bao gồm current user
         _users = (data as List)
-            .where((u) => (u as Map<String, dynamic>)['_id'] != myId)
             .map((u) => u as Map<String, dynamic>)
             .toList();
         _isLoading = false;
       });
+      
+      debugPrint('✅ Active users loaded: ${_users.length} users');
+      for (var user in _users) {
+        debugPrint('  - ${user['name']} (${user['email']}) - isOnline: ${user['isOnline']}');
+      }
     } catch (e) {
+      debugPrint('❌ Error loading active users: $e');
       setState(() => _isLoading = false);
     }
   }
@@ -120,8 +129,12 @@ class _ActiveUsersScreenState extends State<ActiveUsersScreen> {
                     itemCount: _users.length,
                     itemBuilder: (context, index) {
                       final user = _users[index];
+                      final userId = user['_id'] as String? ?? '';
                       final name = user['name'] as String? ?? '';
                       final avatarUrl = user['avatarUrl'] as String?;
+                      final myId = AuthService.currentUser?['_id'] as String? ?? '';
+                      final isCurrentUser = userId == myId;
+                      
                       final initials = name.isNotEmpty
                           ? name
                               .trim()
@@ -164,7 +177,7 @@ class _ActiveUsersScreenState extends State<ActiveUsersScreen> {
                                 height: 14,
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
-                                  color: AppColors.success,
+                                  color: isCurrentUser ? Colors.red : AppColors.success,
                                   border: Border.all(
                                     color: Colors.white,
                                     width: 2,
@@ -175,7 +188,7 @@ class _ActiveUsersScreenState extends State<ActiveUsersScreen> {
                           ],
                         ),
                         title: Text(
-                          name,
+                          isCurrentUser ? '$name (Bạn)' : name,
                           style: const TextStyle(
                             fontSize: AppTextSize.body,
                             fontWeight: FontWeight.w600,
@@ -189,14 +202,16 @@ class _ActiveUsersScreenState extends State<ActiveUsersScreen> {
                             color: AppColors.success,
                           ),
                         ),
-                        trailing: IconButton(
-                          icon: const Icon(
-                            Icons.chat_bubble_outline,
-                            color: AppColors.primary,
-                          ),
-                          onPressed: () => _openChat(user),
-                        ),
-                        onTap: () => _openChat(user),
+                        trailing: isCurrentUser 
+                            ? null 
+                            : IconButton(
+                                icon: const Icon(
+                                  Icons.chat_bubble_outline,
+                                  color: AppColors.primary,
+                                ),
+                                onPressed: () => _openChat(user),
+                              ),
+                        onTap: isCurrentUser ? null : () => _openChat(user),
                       );
                     },
                   ),

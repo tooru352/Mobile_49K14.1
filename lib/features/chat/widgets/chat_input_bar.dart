@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import '../../../core/constants/app_constants.dart';
@@ -189,12 +190,40 @@ class _ChatInputBarState extends State<ChatInputBar> {
       final result = await FilePicker.platform.pickFiles(
         type: type,
         allowMultiple: false,
+        withData: true, // Đảm bảo có bytes cho web
       );
-      if (result != null && result.files.single.path != null) {
-        final file = File(result.files.single.path!);
-        widget.onFilePicked?.call(file);
+      if (result != null && result.files.isNotEmpty) {
+        final file = result.files.single;
+        
+        // Thử dùng path trước (mobile), nếu không có thì thông báo
+        if (file.path != null) {
+          final fileObj = File(file.path!);
+          widget.onFilePicked?.call(fileObj);
+        } else {
+          // Web hoặc platform không hỗ trợ path
+          debugPrint('File path not available, platform: ${Theme.of(context).platform}');
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Gửi file trong chat chỉ hỗ trợ trên mobile app. Trên web, hãy dùng tính năng đăng bài để chia sẻ ảnh.'),
+                backgroundColor: Colors.orange,
+                duration: Duration(seconds: 4),
+              ),
+            );
+          }
+        }
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('FilePicker error: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Lỗi chọn file: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
   }
 
   @override

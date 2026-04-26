@@ -28,7 +28,9 @@ const getUsers = async (req, res, next) => {
     const filter = {}; // không filter isActive để hiển thị cả tài khoản bị khóa
 
     if (department) filter.department = department;
-    if (isOnline === 'true') filter.isOnline = true;
+    if (isOnline === 'true') {
+      filter.isOnline = true;
+    }
 
     // Tìm kiếm full-text trên nhiều field
     if (search) {

@@ -1,11 +1,15 @@
 import 'dart:io';
+import 'dart:typed_data';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import '../../../features/post/models/post_model.dart';
 import '../models/comment_model.dart';
 import '../widgets/comment_tile.dart';
 import '../../../core/services/post_service.dart';
+import '../../../core/services/upload_service.dart';
 import '../../../core/services/auth_service.dart';
 import '../../../core/services/api_client.dart';
 import '../../../core/services/user_service.dart';
@@ -28,6 +32,8 @@ class _CommentScreenState extends State<CommentScreen> {
   bool _isSending = false;
   bool _showEmoji = false;
   File? _selectedImage;
+  Uint8List? _selectedBytes;
+  String? _selectedFileName;
   final ImagePicker _picker = ImagePicker();
 
   // Mention (@) state
@@ -61,12 +67,39 @@ class _CommentScreenState extends State<CommentScreen> {
   }
 
   Future<void> _pickImage() async {
-    final picked = await _picker.pickImage(source: ImageSource.gallery, imageQuality: 80);
-    if (picked != null) {
-      setState(() {
-        _selectedImage = File(picked.path);
-        _showEmoji = false;
-      });
+    if (kIsWeb) {
+      // Web: dùng FilePicker
+      try {
+        final result = await FilePicker.platform.pickFiles(
+          type: FileType.image,
+          allowMultiple: false,
+          withData: true,
+        );
+        if (result != null && result.files.isNotEmpty) {
+          final file = result.files.single;
+          if (file.bytes != null) {
+            setState(() {
+              _selectedBytes = Uint8List.fromList(file.bytes!);
+              _selectedFileName = file.name;
+              _selectedImage = null;
+              _showEmoji = false;
+            });
+          }
+        }
+      } catch (e) {
+        debugPrint('FilePicker error: $e');
+      }
+    } else {
+      // Mobile: dùng ImagePicker
+      final picked = await _picker.pickImage(source: ImageSource.gallery, imageQuality: 80);
+      if (picked != null) {
+        setState(() {
+          _selectedImage = File(picked.path);
+          _selectedBytes = null;
+          _selectedFileName = null;
+          _showEmoji = false;
+        });
+      }
     }
   }
 
@@ -90,6 +123,10 @@ class _CommentScreenState extends State<CommentScreen> {
   void _onTextChanged() {
     final text = _controller.text;
     final cursor = _controller.selection.baseOffset;
+    
+    // Cập nhật UI cho nút gửi
+    setState(() {});
+    
     if (cursor < 0) return;
 
     // Tìm vị trí @ gần nhất trước con trỏ
@@ -240,22 +277,36 @@ class _CommentScreenState extends State<CommentScreen> {
 
   Future<void> _submitComment() async {
     final text = _controller.text.trim();
-    if ((text.isEmpty && _selectedImage == null) || widget.post.id == null || _isSending) return;
+    final hasImage = _selectedImage != null || _selectedBytes != null;
+    if ((text.isEmpty && !hasImage) || widget.post.id == null || _isSending) return;
 
     setState(() => _isSending = true);
     try {
+      String? uploadedImageUrl;
+      
+      // Upload ảnh nếu có
+      if (hasImage) {
+        if (kIsWeb && _selectedBytes != null) {
+          uploadedImageUrl = await UploadService.uploadImageBytes(_selectedBytes!, _selectedFileName ?? 'comment.jpg');
+        } else if (_selectedImage != null) {
+          uploadedImageUrl = await UploadService.uploadImage(_selectedImage!);
+        }
+      }
+      
       final content = _replyingTo != null ? '@${_replyingTo!.authorName} $text' : text;
       await PostService.createComment(
         widget.post.id!,
         content,
         parentComment: _replyingTo?.id,
-        imagePath: _selectedImage?.path,
+        imagePath: uploadedImageUrl, // Dùng URL thay vì path
       );
       _controller.clear();
       setState(() {
         _replyingTo = null;
         _isSending = false;
         _selectedImage = null;
+        _selectedBytes = null;
+        _selectedFileName = null;
         _showEmoji = false;
       });
       _focusNode.unfocus();
@@ -466,19 +517,25 @@ class _CommentScreenState extends State<CommentScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               // Preview ảnh đã chọn
-              if (_selectedImage != null)
+              if (_selectedImage != null || _selectedBytes != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Stack(
                     children: [
                       ClipRRect(
                         borderRadius: BorderRadius.circular(8),
-                        child: Image.file(_selectedImage!, height: 120, fit: BoxFit.cover),
+                        child: _selectedImage != null && !kIsWeb
+                            ? Image.file(_selectedImage!, height: 120, fit: BoxFit.cover)
+                            : Image.memory(_selectedBytes!, height: 120, fit: BoxFit.cover),
                       ),
                       Positioned(
                         top: 4, right: 4,
                         child: GestureDetector(
-                          onTap: () => setState(() => _selectedImage = null),
+                          onTap: () => setState(() {
+                            _selectedImage = null;
+                            _selectedBytes = null;
+                            _selectedFileName = null;
+                          }),
                           child: Container(
                             decoration: const BoxDecoration(
                               color: Colors.black54, shape: BoxShape.circle),
@@ -548,7 +605,7 @@ class _CommentScreenState extends State<CommentScreen> {
                   child: Container(
                     width: 40, height: 40,
                     decoration: BoxDecoration(
-                      color: (_isSending || (_controller.text.trim().isEmpty && _selectedImage == null))
+                      color: (_isSending || (_controller.text.trim().isEmpty && _selectedImage == null && _selectedBytes == null))
                           ? Colors.grey[300]
                           : const Color(0xFF1565C0),
                       shape: BoxShape.circle,

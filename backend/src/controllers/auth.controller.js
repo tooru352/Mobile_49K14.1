@@ -75,10 +75,15 @@ const login = async (req, res, next) => {
       return res.status(403).json({ success: false, message: 'Account is deactivated' });
     }
 
-    // Cập nhật trạng thái online và thời gian hoạt động cuối
+    // Reset tất cả users thành isOnline: false
+    await User.updateMany({}, { isOnline: false });
+
+    // Cập nhật trạng thái online và thời gian hoạt động cuối cho user hiện tại
     user.isOnline = true;
     user.lastSeen = new Date();
     await user.save({ validateBeforeSave: false }); // bỏ qua validation để tránh lỗi không cần thiết
+    
+    console.log(`✅ Login: ${user.email}, isOnline: ${user.isOnline}`);
 
     const token = signToken(user._id);
     res.json({ success: true, token, data: user });
