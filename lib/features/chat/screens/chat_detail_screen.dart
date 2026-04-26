@@ -9,6 +9,8 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/services/chat_service.dart';
 import '../../../core/services/auth_service.dart';
 import '../../../core/services/api_client.dart';
+import '../../../core/services/socket_service.dart';
+// import '../../../core/services/call_manager.dart'; // Tạm thời comment
 
 class ChatDetailScreen extends StatefulWidget {
   final String? conversationId;
@@ -45,6 +47,36 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
   void initState() {
     super.initState();
     _init();
+    _setupSocketListener();
+  }
+
+  void _setupSocketListener() {
+    // Lắng nghe tin nhắn mới từ Socket.IO cho conversation hiện tại
+    SocketService.on('new_message', (data) {
+      final messageData = data as Map<String, dynamic>;
+      final messageConvId = messageData['conversationId'] as String?;
+      
+      print('🔔 Received new message: convId=$messageConvId, currentConvId=$_conversationId');
+      
+      // Chỉ reload nếu tin nhắn thuộc conversation hiện tại
+      if (messageConvId == _conversationId) {
+        print('✅ Reloading messages for current conversation');
+        _reloadMessagesQuietly(); // Sử dụng reload âm thầm
+        
+        // Scroll xuống cuối để thấy tin nhắn mới
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (_scrollController.hasClients) {
+            _scrollController.animateTo(
+              _scrollController.position.maxScrollExtent,
+              duration: const Duration(milliseconds: 300),
+              curve: Curves.easeOut,
+            );
+          }
+        });
+      } else {
+        print('❌ Message not for current conversation');
+      }
+    });
   }
 
   Future<void> _init() async {
@@ -56,8 +88,16 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
       } catch (_) {}
     }
     await _loadMessages();
+    
+    // Mark conversation as read khi vào chat
+    if (_conversationId != null) {
+      try {
+        await ChatService.markAsRead(_conversationId!);
+      } catch (_) {}
+    }
+    
     _pollTimer = Timer.periodic(const Duration(seconds: 3), (_) async {
-      await _loadMessages();
+      await _reloadMessagesQuietly(); // Sử dụng reload âm thầm cho polling
       await _checkIncomingCall();
     });
   }
@@ -106,6 +146,26 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
     }
   }
 
+  // Reload tin nhắn âm thầm (không hiện loading indicator)
+  Future<void> _reloadMessagesQuietly() async {
+    if (_conversationId == null) return;
+    try {
+      final data = await ChatService.getMessages(_conversationId!);
+      final newMessages = data
+          .map((m) => _mapMessage(m as Map<String, dynamic>))
+          .toList();
+      if (mounted) {
+        setState(() {
+          _messages = newMessages;
+          // Không thay đổi _isLoading để không hiện loading indicator
+        });
+        _scrollToBottom();
+      }
+    } catch (_) {
+      // Bỏ qua lỗi để không ảnh hưởng UI
+    }
+  }
+
   MessageModel _mapMessage(Map<String, dynamic> m) {
     final sender = m['sender'] as Map<String, dynamic>? ?? {};
     final senderId = sender['_id'] as String? ?? '';
@@ -131,6 +191,18 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
       type = isImage ? MessageType.image : MessageType.text;
     }
 
+    // Parse read receipts
+    final readByData = m['readBy'] as List? ?? [];
+    final readReceipts = readByData.map((r) {
+      final readData = r as Map<String, dynamic>;
+      final user = readData['user'] as Map<String, dynamic>? ?? {};
+      return ReadReceipt(
+        userId: user['_id'] as String? ?? '',
+        userName: user['name'] as String? ?? '',
+        readAt: DateTime.tryParse(readData['readAt'] as String? ?? '') ?? DateTime.now(),
+      );
+    }).toList();
+
     return MessageModel(
       id: m['_id'] as String? ?? '',
       content: content,
@@ -142,6 +214,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
           : MessageStatus.normal,
       isEdited: m['isEdited'] as bool? ?? false,
       postShareData: postShareData,
+      readBy: readReceipts,
     );
   }
 
@@ -161,9 +234,12 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
     if (_isSending || _conversationId == null) return;
     setState(() => _isSending = true);
     try {
+      print('📤 Sending message to conversation: $_conversationId');
       await ChatService.sendMessage(_conversationId!, text);
+      print('✅ Message sent successfully');
       await _loadMessages();
-    } catch (_) {
+    } catch (e) {
+      print('❌ Error sending message: $e');
     } finally {
       setState(() => _isSending = false);
     }
@@ -216,6 +292,11 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
   }
 
   Future<void> _handleDelete(MessageModel msg) async {
+    // Kiểm tra thời gian gửi tin nhắn
+    final now = DateTime.now();
+    final timeDiff = now.difference(msg.time);
+    final canDeleteForAll = timeDiff.inMinutes <= 10;
+
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
@@ -238,16 +319,39 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
             const Text('Xóa tin nhắn?',
                 style: TextStyle(fontSize: AppTextSize.subtitle, fontWeight: FontWeight.bold)),
             const SizedBox(height: AppSpacing.m),
-            const Divider(height: 1),
-            InkWell(
-              onTap: () { Navigator.pop(context); _confirmDeleteForAll(msg); },
-              child: const Padding(
-                padding: EdgeInsets.symmetric(vertical: AppSpacing.m + 4),
-                child: Center(child: Text('Xóa cho mọi người',
-                    style: TextStyle(fontSize: AppTextSize.body, color: AppColors.error, fontWeight: FontWeight.w600))),
+            
+            // Hiển thị thông báo nếu quá 10 phút
+            if (!canDeleteForAll)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.m),
+                child: Text(
+                  'Tin nhắn đã gửi quá 10 phút, chỉ có thể xóa cho bạn',
+                  style: TextStyle(
+                    fontSize: AppTextSize.caption,
+                    color: Colors.orange[700],
+                    fontStyle: FontStyle.italic,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
               ),
-            ),
+            if (!canDeleteForAll) const SizedBox(height: AppSpacing.m),
+            
             const Divider(height: 1),
+            
+            // Nút "Xóa cho mọi người" - chỉ hiện nếu trong vòng 10 phút
+            if (canDeleteForAll) ...[
+              InkWell(
+                onTap: () { Navigator.pop(context); _confirmDeleteForAll(msg); },
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(vertical: AppSpacing.m + 4),
+                  child: Center(child: Text('Xóa cho mọi người',
+                      style: TextStyle(fontSize: AppTextSize.body, color: AppColors.error, fontWeight: FontWeight.w600))),
+                ),
+              ),
+              const Divider(height: 1),
+            ],
+            
+            // Nút "Xóa cho tôi" - luôn hiển thị
             InkWell(
               onTap: () { Navigator.pop(context); _confirmDeleteForMe(msg); },
               child: const Padding(
@@ -317,13 +421,43 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
   }
 
   void _handleCall() {
-    Navigator.push(context, MaterialPageRoute(
-      builder: (_) => CallScreen(
-        userName: widget.userName,
-        avatarUrl: widget.userAvatar,
-        calleeId: widget.otherUserId,
+    // Tạm thời hiện thông báo vì flutter_webrtc chưa tương thích Flutter 3.41.6
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: const Color(0xFF1E1E2E),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        margin: const EdgeInsets.only(bottom: 80, left: AppSpacing.l, right: AppSpacing.l),
+        duration: const Duration(seconds: 3),
+        content: Row(
+          children: [
+            const Icon(Icons.info_outline, color: Colors.blue, size: 20),
+            const SizedBox(width: AppSpacing.s),
+            const Expanded(
+              child: Text(
+                'Chức năng gọi thoại đang được phát triển',
+                style: TextStyle(color: Colors.white, fontSize: AppTextSize.caption),
+              ),
+            ),
+          ],
+        ),
       ),
-    ));
+    );
+    
+    /* TODO: Bật lại khi flutter_webrtc tương thích với Flutter 3.41.6
+    if (widget.otherUserId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Không thể gọi điện')),
+      );
+      return;
+    }
+    
+    CallManager().makeCall(
+      widget.otherUserId!,
+      widget.userName,
+      avatarUrl: widget.userAvatar,
+    );
+    */
   }
 
   void _showMoreOptions() {
@@ -467,6 +601,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
   void dispose() {
     _pollTimer?.cancel();
     _scrollController.dispose();
+    // Không tắt Socket listener ở đây vì chat list screen cần dùng
     super.dispose();
   }
 

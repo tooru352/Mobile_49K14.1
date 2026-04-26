@@ -5,6 +5,8 @@ import '../../features/task/screens/task_dashboard_screen.dart';
 import '../../features/schedule/screens/schedule_screen.dart';
 import '../../features/auth/screens/setting_screen.dart';
 import '../services/navigation_service.dart';
+import '../services/unread_count_service.dart';
+import '../services/call_manager.dart';
 
 class MainScreen extends StatefulWidget {
   final int initialIndex;
@@ -16,7 +18,8 @@ class MainScreen extends StatefulWidget {
 
 class _MainScreenState extends State<MainScreen> {
   late int _currentIndex;
-  int _prevIndex = 0;
+  final _unreadService = UnreadCountService();
+  final _callManager = CallManager();
 
   // Key để gọi method trên HomeScreen
   final GlobalKey<HomeScreenState> _homeKey = GlobalKey<HomeScreenState>();
@@ -25,23 +28,47 @@ class _MainScreenState extends State<MainScreen> {
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex;
-    _prevIndex = widget.initialIndex;
 
-    // Nếu có pending scroll khi vừa vào MainScreen → trigger sau khi build
-    if (NavigationService.pendingScrollToPostId != null) {
-      final postId = NavigationService.pendingScrollToPostId!;
-      NavigationService.pendingScrollToPostId = null;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
+    // Load số lượng tin nhắn chưa đọc
+    _unreadService.loadUnreadCount();
+    // Lắng nghe thay đổi
+    _unreadService.addListener(_onUnreadCountChanged);
+    
+    // Khởi tạo call manager
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _callManager.init(context);
+      
+      // Nếu có pending scroll khi vừa vào MainScreen → trigger sau khi build
+      if (NavigationService.pendingScrollToPostId != null) {
+        final postId = NavigationService.pendingScrollToPostId!;
+        NavigationService.pendingScrollToPostId = null;
         _homeKey.currentState?.scrollToPost(postId);
-      });
-    }
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _unreadService.removeListener(_onUnreadCountChanged);
+    _callManager.dispose();
+    super.dispose();
+  }
+
+  void _onUnreadCountChanged() {
+    setState(() {});
   }
 
   void _onTabTap(int index) {
     setState(() {
-      _prevIndex = _currentIndex;
       _currentIndex = index;
     });
+    
+    // Khi vào tab Tin nhắn, reload lại số lượng
+    if (index == 1) {
+      Future.delayed(const Duration(milliseconds: 500), () {
+        _unreadService.loadUnreadCount();
+      });
+    }
   }
 
   @override
@@ -74,25 +101,40 @@ class _MainScreenState extends State<MainScreen> {
             label: 'Trang chủ',
           ),
           BottomNavigationBarItem(
-            icon: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                const Icon(Icons.chat_bubble_outline),
-                Positioned(
-                  top: -4,
-                  right: -6,
-                  child: Container(
-                    width: 16,
-                    height: 16,
-                    decoration: const BoxDecoration(
-                        color: Colors.red, shape: BoxShape.circle),
-                    alignment: Alignment.center,
-                    child: const Text('2',
-                        style: TextStyle(color: Colors.white, fontSize: 10)),
-                  ),
-                ),
-              ],
-            ),
+            icon: _unreadService.unreadCount > 0
+                ? Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      const Icon(Icons.chat_bubble_outline),
+                      Positioned(
+                        top: -4,
+                        right: -6,
+                        child: Container(
+                          padding: const EdgeInsets.all(4),
+                          constraints: const BoxConstraints(
+                            minWidth: 16,
+                            minHeight: 16,
+                          ),
+                          decoration: const BoxDecoration(
+                            color: Colors.red,
+                            shape: BoxShape.circle,
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            _unreadService.unreadCount > 99
+                                ? '99+'
+                                : '${_unreadService.unreadCount}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  )
+                : const Icon(Icons.chat_bubble_outline),
             activeIcon: const Icon(Icons.chat_bubble),
             label: 'Tin nhắn',
           ),

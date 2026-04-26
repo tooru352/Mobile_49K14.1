@@ -1,4 +1,5 @@
 import 'api_client.dart';
+import 'socket_service.dart';
 
 /// Service xử lý xác thực người dùng.
 /// Lưu trữ thông tin user hiện tại trong bộ nhớ (in-memory).
@@ -34,6 +35,14 @@ class AuthService {
     });
     await ApiClient.saveToken(res['token'] as String);
     _currentUser = _resolveUser(res['data'] as Map<String, dynamic>);
+    
+    // Kết nối Socket.IO sau khi đăng nhập thành công (không chặn login nếu lỗi)
+    try {
+      SocketService.connect();
+    } catch (e) {
+      // Bỏ qua lỗi socket
+    }
+    
     return _currentUser!;
   }
 
@@ -45,6 +54,14 @@ class AuthService {
     } catch (_) {
       // Bỏ qua lỗi mạng khi logout — vẫn xóa token local
     }
+    
+    // Ngắt kết nối Socket.IO
+    try {
+      SocketService.disconnect();
+    } catch (e) {
+      // Bỏ qua lỗi socket
+    }
+    
     await ApiClient.clearToken();
     _currentUser = null;
   }
@@ -54,6 +71,16 @@ class AuthService {
   static Future<Map<String, dynamic>> getMe() async {
     final res = await ApiClient.get('/auth/me');
     _currentUser = _resolveUser(res['data'] as Map<String, dynamic>);
+    
+    // Kết nối Socket.IO nếu chưa kết nối (trường hợp app restart)
+    try {
+      if (!SocketService.isConnected) {
+        SocketService.connect();
+      }
+    } catch (e) {
+      // Bỏ qua lỗi socket
+    }
+    
     return _currentUser!;
   }
 
