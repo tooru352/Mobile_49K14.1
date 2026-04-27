@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:group2_mobile/features/task/screens/notification_screen.dart';
+import 'package:group2_mobile/features/task/screens/task_detail_screen.dart';
 import '../../../core/services/task_service.dart';
 
 class UrgentScreen extends StatefulWidget {
@@ -87,61 +88,74 @@ class _UrgentScreenState extends State<UrgentScreen> {
                         final statusColor = isCompleted ? Colors.green : Colors.red;
                         final statusLabel = isCompleted ? 'Đã hoàn thành' : 'Chưa xử lý';
                         final assignee = t['assignee'] as Map<String, dynamic>? ?? {};
+                        final taskId = t['_id'] as String?;
 
-                        return Container(
-                          margin: const EdgeInsets.only(bottom: 12),
-                          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: Colors.red.withOpacity(0.3), width: 2),
-                              boxShadow: [BoxShadow(color: Colors.red.withOpacity(0.1), blurRadius: 10, offset: const Offset(0, 2))]),
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Container(
-                              padding: const EdgeInsets.all(16),
-                              decoration: BoxDecoration(color: Colors.red.withOpacity(0.1),
-                                  borderRadius: const BorderRadius.only(topLeft: Radius.circular(14), topRight: Radius.circular(14))),
-                              child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                                Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                    decoration: BoxDecoration(color: Colors.red.withOpacity(0.2), borderRadius: BorderRadius.circular(6)),
-                                    child: const Text('KHẨN CẤP', style: TextStyle(color: Colors.red, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5))),
-                                Row(children: [
-                                  Icon(Icons.access_time, size: 16, color: Colors.red.shade700),
-                                  const SizedBox(width: 4),
-                                  Text(_delay(t['deadline'] as String?),
-                                      style: TextStyle(color: Colors.red.shade700, fontSize: 13, fontWeight: FontWeight.bold)),
-                                ]),
-                              ]),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                Text(t['title'] ?? '', style: const TextStyle(color: Colors.black, fontSize: 16, fontWeight: FontWeight.bold, height: 1.4)),
-                                const SizedBox(height: 12),
-                                Row(children: [
-                                  Icon(Icons.location_on_outlined, size: 16, color: Colors.grey.shade600),
-                                  const SizedBox(width: 6),
-                                  Expanded(child: Text(t['location'] ?? t['department'] ?? '',
-                                      style: TextStyle(color: Colors.grey.shade700, fontSize: 13))),
-                                ]),
-                                if ((assignee['name'] as String? ?? '').isNotEmpty) ...[
-                                  const SizedBox(height: 8),
-                                  Row(children: [
-                                    Icon(Icons.person_outline, size: 16, color: Colors.grey.shade600),
-                                    const SizedBox(width: 6),
-                                    Text(assignee['name'] as String, style: TextStyle(color: Colors.grey.shade700, fontSize: 13)),
-                                  ]),
-                                ],
-                                const SizedBox(height: 16),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                  decoration: BoxDecoration(color: statusColor.withOpacity(0.1), borderRadius: BorderRadius.circular(8)),
-                                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                                    Icon(isCompleted ? Icons.check_circle : Icons.warning_amber, size: 16, color: statusColor),
-                                    const SizedBox(width: 6),
-                                    Text(statusLabel, style: TextStyle(color: statusColor, fontSize: 13, fontWeight: FontWeight.w600)),
-                                  ]),
+                        return GestureDetector(
+                          onTap: () {
+                            if (taskId != null) {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => TaskDetailScreen(taskId: taskId),
                                 ),
-                              ]),
-                            ),
-                          ]),
+                              ).then((_) => _load());
+                            }
+                          },
+                          child: Container(
+                            margin: const EdgeInsets.only(bottom: 12),
+                            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16),
+                                border: Border.all(color: Colors.red.withOpacity(0.3), width: 2),
+                                boxShadow: [BoxShadow(color: Colors.red.withOpacity(0.1), blurRadius: 10, offset: const Offset(0, 2))]),
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Container(
+                                padding: const EdgeInsets.all(16),
+                                decoration: BoxDecoration(color: Colors.red.withOpacity(0.1),
+                                    borderRadius: const BorderRadius.only(topLeft: Radius.circular(14), topRight: Radius.circular(14))),
+                                child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                                  Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                      decoration: BoxDecoration(color: Colors.red.withOpacity(0.2), borderRadius: BorderRadius.circular(6)),
+                                      child: const Text('KHẨN CẤP', style: TextStyle(color: Colors.red, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5))),
+                                  Row(children: [
+                                    Icon(Icons.access_time, size: 16, color: Colors.red.shade700),
+                                    const SizedBox(width: 4),
+                                    Text(_delay(t['deadline'] as String?),
+                                        style: TextStyle(color: Colors.red.shade700, fontSize: 13, fontWeight: FontWeight.bold)),
+                                  ]),
+                                ]),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                  Text(t['title'] ?? '', style: const TextStyle(color: Colors.black, fontSize: 16, fontWeight: FontWeight.bold, height: 1.4)),
+                                  const SizedBox(height: 12),
+                                  Row(children: [
+                                    Icon(Icons.location_on_outlined, size: 16, color: Colors.grey.shade600),
+                                    const SizedBox(width: 6),
+                                    Expanded(child: Text(t['location'] ?? t['department'] ?? '',
+                                        style: TextStyle(color: Colors.grey.shade700, fontSize: 13))),
+                                  ]),
+                                  if ((assignee['name'] as String? ?? '').isNotEmpty) ...[
+                                    const SizedBox(height: 8),
+                                    Row(children: [
+                                      Icon(Icons.person_outline, size: 16, color: Colors.grey.shade600),
+                                      const SizedBox(width: 6),
+                                      Text(assignee['name'] as String, style: TextStyle(color: Colors.grey.shade700, fontSize: 13)),
+                                    ]),
+                                  ],
+                                  const SizedBox(height: 16),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                    decoration: BoxDecoration(color: statusColor.withOpacity(0.1), borderRadius: BorderRadius.circular(8)),
+                                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                                      Icon(isCompleted ? Icons.check_circle : Icons.warning_amber, size: 16, color: statusColor),
+                                      const SizedBox(width: 6),
+                                      Text(statusLabel, style: TextStyle(color: statusColor, fontSize: 13, fontWeight: FontWeight.w600)),
+                                    ]),
+                                  ),
+                                ]),
+                              ),
+                            ]),
+                          ),
                         );
                       }).toList(),
                   ]),

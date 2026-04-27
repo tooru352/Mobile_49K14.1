@@ -9,7 +9,8 @@ class ApiClient {
   static String get baseUrl {
     if (kIsWeb) return 'http://localhost:3000/api';
     if (defaultTargetPlatform == TargetPlatform.android) {
-      return 'http://10.0.2.2:3000/api'; // Android emulator
+      // Genymotion: dùng IP thực của máy (không phải 10.0.2.2)
+      return 'http://192.168.1.57:3000/api';
     }
     return 'http://localhost:3000/api';
   }

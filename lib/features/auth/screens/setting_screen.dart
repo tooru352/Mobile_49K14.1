@@ -46,7 +46,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         scrolledUnderElevation: 0,
         automaticallyImplyLeading: false,
         title: const Text(
-          'Tài khoản',
+          'Cài đặt',
           style: TextStyle(
               color: Color(0xFF0F172A),
               fontWeight: FontWeight.bold,

@@ -7,7 +7,7 @@ const getConversations = async (req, res, next) => {
     const conversations = await Conversation.find({
       participants: req.user._id,
     })
-      .populate('participants', 'name avatarUrl isOnline lastSeen')
+      .populate('participants', 'name avatarUrl isOnline lastSeen jobTitle')
       .populate({
         path: 'lastMessage',
         populate: { path: 'sender', select: 'name' },
@@ -276,14 +276,17 @@ const sendFileMessage = async (req, res, next) => {
       return res.status(403).json({ success: false, message: 'Not authorized' });
     }
 
-    const fileUrl = `/uploads/${req.file.filename}`;
+    // Upload lên Cloudinary thay vì lưu local
+    const { uploadToCloudinary } = require('../middleware/upload.middleware');
+    const fileUrl = await uploadToCloudinary(req.file.buffer, 'fourpoint/chat');
+    
     const isImage = /\.(jpg|jpeg|png|gif|webp)$/i.test(req.file.originalname);
 
     const message = await Message.create({
       conversation: req.params.id,
       sender: req.user._id,
       content: fileUrl,
-      type: isImage ? 'image' : 'text',
+      type: isImage ? 'image' : 'file',
     });
 
     conversation.lastMessage = message._id;
@@ -313,8 +316,10 @@ const sendFileMessage = async (req, res, next) => {
       });
     }
     
+    console.log(`✅ File uploaded to Cloudinary: ${fileUrl}`);
     res.status(201).json({ success: true, data: message });
   } catch (error) {
+    console.error('❌ Error uploading file:', error);
     next(error);
   }
 };

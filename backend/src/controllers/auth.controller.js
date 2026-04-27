@@ -75,18 +75,29 @@ const login = async (req, res, next) => {
       return res.status(403).json({ success: false, message: 'Account is deactivated' });
     }
 
-    // Reset tất cả users thành isOnline: false
-    await User.updateMany({}, { isOnline: false });
-
-    // Cập nhật trạng thái online và thời gian hoạt động cuối cho user hiện tại
-    user.isOnline = true;
-    user.lastSeen = new Date();
-    await user.save({ validateBeforeSave: false }); // bỏ qua validation để tránh lỗi không cần thiết
+    // Cập nhật trạng thái online cho user hiện tại
+    await User.findByIdAndUpdate(
+      user._id,
+      { 
+        isOnline: true,
+        lastSeen: new Date()
+      }
+    );
     
-    console.log(`✅ Login: ${user.email}, isOnline: ${user.isOnline}`);
+    // Query lại user để lấy thông tin đầy đủ (không có password)
+    const userWithoutPassword = await User.findById(user._id);
+    
+    console.log('═══════════════════════════════════════');
+    console.log('🔐 LOGIN SUCCESS');
+    console.log('═══════════════════════════════════════');
+    console.log('📧 Email:', userWithoutPassword.email);
+    console.log('👤 Name:', userWithoutPassword.name);
+    console.log('🆔 ID:', userWithoutPassword._id);
+    console.log('🟢 isOnline:', userWithoutPassword.isOnline);
+    console.log('═══════════════════════════════════════');
 
     const token = signToken(user._id);
-    res.json({ success: true, token, data: user });
+    res.json({ success: true, token, data: userWithoutPassword });
   } catch (error) {
     next(error);
   }

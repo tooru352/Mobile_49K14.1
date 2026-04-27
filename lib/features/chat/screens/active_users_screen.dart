@@ -3,6 +3,7 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/services/user_service.dart';
 import '../../../core/services/chat_service.dart';
 import '../../../core/services/auth_service.dart';
+import '../../../core/utils/name_formatter.dart';
 import 'chat_detail_screen.dart';
 
 class ActiveUsersScreen extends StatefulWidget {
@@ -25,26 +26,62 @@ class _ActiveUsersScreenState extends State<ActiveUsersScreen> {
   Future<void> _loadActiveUsers() async {
     try {
       setState(() => _isLoading = true);
-      debugPrint('🔍 Loading active users...');
       final data = await UserService.getUsers(isOnline: true);
-      debugPrint('📊 Active users response: ${data.length} users');
       final myId = AuthService.currentUser?['_id'] as String? ?? '';
-      debugPrint('👤 My ID: $myId');
+      final myName = AuthService.currentUser?['name'] as String? ?? '';
+      
+      print('═══════════════════════════════════════');
+      print('🔍 ACTIVE USERS DEBUG');
+      print('═══════════════════════════════════════');
+      print('👤 Current User ID: $myId');
+      print('👤 Current User Name: $myName');
+      print('📊 Total users from API: ${data.length}');
+      print('───────────────────────────────────────');
       
       setState(() {
-        // Hiển thị tất cả users đang online, bao gồm current user
-        _users = (data as List)
+        final allUsers = (data as List)
             .map((u) => u as Map<String, dynamic>)
             .toList();
+        
+        print('📋 BEFORE SORTING:');
+        for (int i = 0; i < allUsers.length; i++) {
+          final user = allUsers[i];
+          final userId = user['_id'] as String? ?? '';
+          final userName = user['name'] as String? ?? '';
+          final isMe = userId == myId;
+          print('  ${i + 1}. $userName');
+          print('     ID: $userId');
+          print('     Is Me: $isMe ${isMe ? "← CURRENT USER" : ""}');
+        }
+        
+        // Sắp xếp: current user lên đầu
+        allUsers.sort((a, b) {
+          final aId = a['_id'] as String? ?? '';
+          final bId = b['_id'] as String? ?? '';
+          
+          if (aId == myId) return -1;
+          if (bId == myId) return 1;
+          return 0;
+        });
+        
+        print('───────────────────────────────────────');
+        print('📋 AFTER SORTING:');
+        for (int i = 0; i < allUsers.length; i++) {
+          final user = allUsers[i];
+          final userId = user['_id'] as String? ?? '';
+          final userName = user['name'] as String? ?? '';
+          final isMe = userId == myId;
+          print('  ${i + 1}. $userName');
+          print('     ID: $userId');
+          print('     Is Me: $isMe ${isMe ? "← CURRENT USER" : ""}');
+        }
+        print('═══════════════════════════════════════');
+        
+        _users = allUsers;
         _isLoading = false;
       });
-      
-      debugPrint('✅ Active users loaded: ${_users.length} users');
-      for (var user in _users) {
-        debugPrint('  - ${user['name']} (${user['email']}) - isOnline: ${user['isOnline']}');
-      }
     } catch (e) {
-      debugPrint('❌ Error loading active users: $e');
+      print('❌ Error loading active users: $e');
       setState(() => _isLoading = false);
     }
   }
@@ -90,13 +127,27 @@ class _ActiveUsersScreenState extends State<ActiveUsersScreen> {
           icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text(
-          'Đang hoạt động',
-          style: TextStyle(
-            color: AppColors.textPrimary,
-            fontSize: AppTextSize.subtitle,
-            fontWeight: FontWeight.w600,
-          ),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Đang hoạt động',
+              style: TextStyle(
+                color: AppColors.textPrimary,
+                fontSize: AppTextSize.subtitle,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            // Debug: hiển thị My ID
+            if (!_isLoading && _users.isNotEmpty)
+              Text(
+                'My ID: ${AuthService.currentUser?['_id'] ?? 'null'}',
+                style: const TextStyle(
+                  color: Colors.grey,
+                  fontSize: 10,
+                ),
+              ),
+          ],
         ),
       ),
       body: _isLoading
@@ -130,13 +181,15 @@ class _ActiveUsersScreenState extends State<ActiveUsersScreen> {
                     itemBuilder: (context, index) {
                       final user = _users[index];
                       final userId = user['_id'] as String? ?? '';
-                      final name = user['name'] as String? ?? '';
+                      final fullName = user['name'] as String? ?? '';
+                      final jobTitle = user['jobTitle'] as String?;
+                      final name = NameFormatter.formatNameWithJobTitle(fullName, jobTitle);
                       final avatarUrl = user['avatarUrl'] as String?;
                       final myId = AuthService.currentUser?['_id'] as String? ?? '';
                       final isCurrentUser = userId == myId;
                       
-                      final initials = name.isNotEmpty
-                          ? name
+                      final initials = fullName.isNotEmpty
+                          ? fullName
                               .trim()
                               .split(' ')
                               .map((w) => w[0])

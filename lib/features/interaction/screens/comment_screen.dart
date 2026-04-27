@@ -27,6 +27,7 @@ class _CommentScreenState extends State<CommentScreen> {
   final FocusNode _focusNode = FocusNode();
   final ScrollController _scrollController = ScrollController();
   CommentModel? _replyingTo;
+  CommentModel? _editingComment;
   List<CommentModel> _comments = [];
   bool _isLoading = true;
   bool _isSending = false;
@@ -282,45 +283,63 @@ class _CommentScreenState extends State<CommentScreen> {
 
     setState(() => _isSending = true);
     try {
-      String? uploadedImageUrl;
-      
-      // Upload ảnh nếu có
-      if (hasImage) {
-        if (kIsWeb && _selectedBytes != null) {
-          uploadedImageUrl = await UploadService.uploadImageBytes(_selectedBytes!, _selectedFileName ?? 'comment.jpg');
-        } else if (_selectedImage != null) {
-          uploadedImageUrl = await UploadService.uploadImage(_selectedImage!);
+      if (_editingComment != null) {
+        // Chế độ chỉnh sửa
+        // TODO: Gọi API update comment khi có endpoint
+        setState(() {
+          _editingComment!.content = text;
+          _controller.clear();
+          _editingComment = null;
+          _isSending = false;
+          _selectedImage = null;
+          _selectedBytes = null;
+          _selectedFileName = null;
+          _showEmoji = false;
+        });
+        _focusNode.unfocus();
+        _showSuccessToast('Chỉnh sửa bình luận thành công');
+      } else {
+        // Chế độ tạo mới
+        String? uploadedImageUrl;
+        
+        // Upload ảnh nếu có
+        if (hasImage) {
+          if (kIsWeb && _selectedBytes != null) {
+            uploadedImageUrl = await UploadService.uploadImageBytes(_selectedBytes!, _selectedFileName ?? 'comment.jpg');
+          } else if (_selectedImage != null) {
+            uploadedImageUrl = await UploadService.uploadImage(_selectedImage!);
+          }
         }
+        
+        final content = _replyingTo != null ? '@${_replyingTo!.authorName} $text' : text;
+        await PostService.createComment(
+          widget.post.id!,
+          content,
+          parentComment: _replyingTo?.id,
+          imagePath: uploadedImageUrl,
+        );
+        _controller.clear();
+        setState(() {
+          _replyingTo = null;
+          _isSending = false;
+          _selectedImage = null;
+          _selectedBytes = null;
+          _selectedFileName = null;
+          _showEmoji = false;
+        });
+        _focusNode.unfocus();
+        await _loadComments();
+        // Scroll xuống cuối
+        Future.delayed(const Duration(milliseconds: 300), () {
+          if (_scrollController.hasClients) {
+            _scrollController.animateTo(
+              _scrollController.position.maxScrollExtent,
+              duration: const Duration(milliseconds: 300),
+              curve: Curves.easeOut,
+            );
+          }
+        });
       }
-      
-      final content = _replyingTo != null ? '@${_replyingTo!.authorName} $text' : text;
-      await PostService.createComment(
-        widget.post.id!,
-        content,
-        parentComment: _replyingTo?.id,
-        imagePath: uploadedImageUrl, // Dùng URL thay vì path
-      );
-      _controller.clear();
-      setState(() {
-        _replyingTo = null;
-        _isSending = false;
-        _selectedImage = null;
-        _selectedBytes = null;
-        _selectedFileName = null;
-        _showEmoji = false;
-      });
-      _focusNode.unfocus();
-      await _loadComments();
-      // Scroll xuống cuối
-      Future.delayed(const Duration(milliseconds: 300), () {
-        if (_scrollController.hasClients) {
-          _scrollController.animateTo(
-            _scrollController.position.maxScrollExtent,
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeOut,
-          );
-        }
-      });
     } catch (e) {
       setState(() => _isSending = false);
       if (mounted) {
@@ -336,32 +355,21 @@ class _CommentScreenState extends State<CommentScreen> {
     try {
       await PostService.deleteComment(widget.post.id!, id);
       await _loadComments();
+      _showSuccessToast('Xóa bình luận thành công');
     } catch (_) {}
   }
 
   Future<void> _editComment(CommentModel comment) async {
-    final ctrl = TextEditingController(text: comment.content);
-    final result = await showDialog<String>(
-      context: context,
-      builder: (_) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        title: const Text('Chỉnh sửa bình luận'),
-        content: TextField(controller: ctrl, maxLines: 3,
-            decoration: const InputDecoration(border: OutlineInputBorder())),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Hủy')),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(context, ctrl.text.trim()),
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF1565C0)),
-            child: const Text('Lưu', style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
-    );
-    if (result != null && result.isNotEmpty) {
-      // TODO: gọi API update comment khi có endpoint
-      setState(() => comment.content = result);
-    }
+    setState(() {
+      _editingComment = comment;
+      _controller.text = comment.content;
+      _replyingTo = null; // Hủy reply mode nếu đang reply
+      _selectedImage = null;
+      _selectedBytes = null;
+      _selectedFileName = null;
+      _showEmoji = false;
+    });
+    _focusNode.requestFocus();
   }
 
   @override
@@ -450,6 +458,25 @@ class _CommentScreenState extends State<CommentScreen> {
                   style: const TextStyle(fontSize: 13, color: Color(0xFF1565C0)))),
               GestureDetector(
                   onTap: () => setState(() => _replyingTo = null),
+                  child: const Icon(Icons.close, size: 18, color: Colors.grey)),
+            ]),
+          ),
+
+        // Edit indicator
+        if (_editingComment != null)
+          Container(
+            color: const Color(0xFFFFF3E0),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Row(children: [
+              const Icon(Icons.edit, size: 16, color: Color(0xFFFF8F00)),
+              const SizedBox(width: 8),
+              Expanded(child: Text('Đang chỉnh sửa bình luận',
+                  style: const TextStyle(fontSize: 13, color: Color(0xFFFF8F00)))),
+              GestureDetector(
+                  onTap: () => setState(() {
+                    _editingComment = null;
+                    _controller.clear();
+                  }),
                   child: const Icon(Icons.close, size: 18, color: Colors.grey)),
             ]),
           ),
@@ -565,9 +592,11 @@ class _CommentScreenState extends State<CommentScreen> {
                   maxLines: null,
                   onTap: () => setState(() => _showEmoji = false),
                   decoration: InputDecoration(
-                    hintText: _replyingTo != null
-                        ? 'Trả lời ${_replyingTo!.authorName}...'
-                        : 'Viết bình luận...',
+                    hintText: _editingComment != null
+                        ? 'Chỉnh sửa bình luận...'
+                        : _replyingTo != null
+                            ? 'Trả lời ${_replyingTo!.authorName}...'
+                            : 'Viết bình luận...',
                     hintStyle: TextStyle(color: Colors.grey[400], fontSize: 14),
                     border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
@@ -587,14 +616,15 @@ class _CommentScreenState extends State<CommentScreen> {
                             ),
                           ),
                         ),
-                        // Nút chọn ảnh
-                        GestureDetector(
-                          onTap: _pickImage,
-                          child: Padding(
-                            padding: const EdgeInsets.only(right: 10, left: 2),
-                            child: Icon(Icons.image_outlined, color: Colors.grey[500], size: 22),
+                        // Nút chọn ảnh (ẩn khi đang edit)
+                        if (_editingComment == null)
+                          GestureDetector(
+                            onTap: _pickImage,
+                            child: Padding(
+                              padding: const EdgeInsets.only(right: 10, left: 2),
+                              child: Icon(Icons.image_outlined, color: Colors.grey[500], size: 22),
+                            ),
                           ),
-                        ),
                       ],
                     ),
                   ),
@@ -670,5 +700,41 @@ class _CommentScreenState extends State<CommentScreen> {
         comment.likes += comment.liked ? 1 : -1;
       });
     }
+  }
+
+  void _showSuccessToast(String message) {
+    final overlay = Overlay.of(context);
+    final entry = OverlayEntry(
+      builder: (_) => Positioned(
+        top: 60, left: 24, right: 24,
+        child: Center(
+          child: Material(
+            color: Colors.transparent,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(30),
+                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.12), blurRadius: 12, offset: const Offset(0, 4))],
+                border: Border.all(color: const Color(0xFFB9F6CA)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const CircleAvatar(backgroundColor: Color(0xFF66BB6A), radius: 12,
+                      child: Icon(Icons.check, color: Colors.white, size: 14)),
+                  const SizedBox(width: 10),
+                  Text(message, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+                  const SizedBox(width: 10),
+                  const Icon(Icons.close, size: 16, color: Colors.grey),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    overlay.insert(entry);
+    Future.delayed(const Duration(seconds: 2), entry.remove);
   }
 }

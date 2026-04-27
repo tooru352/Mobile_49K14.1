@@ -27,8 +27,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
     try {
       setState(() => _isLoading = true);
       final data = await UserService.getUsers(
-        department: (_selectedFilter != 'Tất cả' && _selectedFilter != 'Offline') ? _selectedFilter : null,
-        isOnline: _selectedFilter == 'Offline' ? false : null,
+        department: _selectedFilter != 'Tất cả' ? _selectedFilter : null,
         search: _searchQuery.isNotEmpty ? _searchQuery : null,
       );
       setState(() { _employees = data; _isLoading = false; });
@@ -71,7 +70,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
             const SizedBox(height: 12),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              child: Row(children: ['Tất cả', 'Kỹ thuật', 'Lễ tân', 'Buồng phòng', 'Offline']
+              child: Row(children: ['Tất cả', 'Kỹ thuật', 'Lễ tân', 'Buồng phòng', 'IT', 'Nhà hàng']
                   .map((f) => _filterChip(f)).toList()),
             ),
           ]),

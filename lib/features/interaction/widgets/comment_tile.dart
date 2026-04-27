@@ -178,46 +178,57 @@ class _CommentTileState extends State<CommentTile> {
   }
 
   void _showOptions() {
-    showModalBottomSheet(
+    showDialog(
       context: context,
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
-      builder: (_) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Sao chép — tất cả đều thấy
-            ListTile(
-              leading: const Icon(Icons.copy_outlined),
-              title: const Text('Sao chép'),
-              onTap: () {
-                Navigator.pop(context);
-                Clipboard.setData(ClipboardData(text: widget.comment.content));
-                _showToast(context, 'Đã sao chép');
-              },
-            ),
-            // Trả lời — tất cả đều thấy
-            ListTile(
-              leading: const Icon(Icons.reply_outlined),
-              title: const Text('Trả lời'),
-              onTap: () { Navigator.pop(context); widget.onReply?.call(); },
-            ),
-            // Chỉnh sửa — chỉ tác giả comment
-            if (widget.comment.isOwner)
+      builder: (_) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          constraints: const BoxConstraints(maxWidth: 320),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Sao chép
               ListTile(
-                leading: const Icon(Icons.edit_outlined, color: Color(0xFF1565C0)),
-                title: const Text('Chỉnh sửa'),
-                onTap: () { Navigator.pop(context); widget.onEdit?.call(); },
+                leading: const Icon(Icons.copy_outlined, size: 22),
+                title: const Text('Sao chép', style: TextStyle(fontSize: 15)),
+                onTap: () {
+                  Navigator.pop(context);
+                  Clipboard.setData(ClipboardData(text: widget.comment.content));
+                  _showToast(context, 'Đã sao chép');
+                },
               ),
-            // Xóa — tác giả comment, tác giả bài viết, hoặc admin
-            if (widget.comment.isOwner || widget.comment.isPostOwner || widget.comment.isAdmin)
+              // Trả lời
               ListTile(
-                leading: const Icon(Icons.delete_outline, color: Colors.red),
-                title: const Text('Xóa', style: TextStyle(color: Colors.red)),
-                onTap: () { Navigator.pop(context); _confirmDelete(); },
+                leading: const Icon(Icons.reply_outlined, size: 22),
+                title: const Text('Trả lời', style: TextStyle(fontSize: 15)),
+                onTap: () { 
+                  Navigator.pop(context); 
+                  widget.onReply?.call(); 
+                },
               ),
-          ],
+              // Chỉnh sửa - chỉ tác giả comment
+              if (widget.comment.isOwner)
+                ListTile(
+                  leading: const Icon(Icons.edit_outlined, size: 22),
+                  title: const Text('Chỉnh sửa', style: TextStyle(fontSize: 15)),
+                  onTap: () { 
+                    Navigator.pop(context); 
+                    widget.onEdit?.call(); 
+                  },
+                ),
+              // Xóa
+              if (widget.comment.isOwner || widget.comment.isPostOwner || widget.comment.isAdmin)
+                ListTile(
+                  leading: const Icon(Icons.delete_outline, color: Colors.red, size: 22),
+                  title: const Text('Xóa', style: TextStyle(color: Colors.red, fontSize: 15)),
+                  onTap: () { 
+                    Navigator.pop(context); 
+                    _confirmDelete(); 
+                  },
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -226,15 +237,72 @@ class _CommentTileState extends State<CommentTile> {
   Future<void> _confirmDelete() async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (_) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        title: const Text('Xóa bình luận này?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false),
-              child: const Text('Hủy', style: TextStyle(color: Color(0xFF1565C0)))),
-          TextButton(onPressed: () => Navigator.pop(context, true),
-              child: const Text('Xóa', style: TextStyle(color: Colors.red))),
-        ],
+      builder: (_) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Xóa bình luận này?',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF212121),
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 24),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(context, false),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        side: BorderSide(color: Colors.grey.shade300),
+                      ),
+                      child: const Text(
+                        'Hủy',
+                        style: TextStyle(
+                          color: Color(0xFF1565C0),
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () => Navigator.pop(context, true),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.red,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        elevation: 0,
+                      ),
+                      child: const Text(
+                        'Xóa',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
     if (confirmed == true) widget.onDelete?.call();

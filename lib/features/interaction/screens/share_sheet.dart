@@ -82,11 +82,13 @@ class _ShareSheetState extends State<_ShareSheet> {
             onTap: () {
               Navigator.pop(context);
               Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => CreatePostScreen(sharedPost: widget.post)),
+                MaterialPageRoute(builder: (_) => CreatePostScreen(
+                  sharedPost: widget.post,
+                  isSharing: true,
+                )),
               ).then((result) {
                 if (result == true) {
                   widget.onShared?.call();
-                  if (context.mounted) _showToast(context, 'Đã chia sẻ lên bảng tin');
                 }
               });
             },
@@ -501,7 +503,7 @@ void _showToast(BuildContext context, String message) {
   final overlay = Overlay.of(context);
   final entry = OverlayEntry(
     builder: (_) => Positioned(
-      bottom: 80,
+      top: 60,
       left: 24,
       right: 24,
       child: Center(

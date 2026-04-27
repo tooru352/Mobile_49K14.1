@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:http/http.dart' as http;
 import 'api_client.dart';
 
@@ -45,22 +46,39 @@ class ChatService {
   // Upload file/ảnh vào cuộc trò chuyện
   static Future<Map<String, dynamic>> sendFile(
       String conversationId, File file) async {
-    final token = await ApiClient.getToken();
-    final uri = Uri.parse(
-        '${ApiClient.baseUrl}/chats/conversations/$conversationId/messages/file');
-    final request = http.MultipartRequest('POST', uri)
-      ..headers['Authorization'] = 'Bearer $token'
-      ..files.add(await http.MultipartFile.fromPath(
-        'file', file.path,
-        filename: file.path.split(Platform.pathSeparator).last,
-      ));
-    final streamed = await request.send();
-    final body = await streamed.stream.bytesToString();
-    if (streamed.statusCode == 201) {
-      final data = jsonDecode(body) as Map<String, dynamic>;
-      return data['data'] as Map<String, dynamic>;
+    try {
+      final token = await ApiClient.getToken();
+      final uri = Uri.parse(
+          '${ApiClient.baseUrl}/chats/conversations/$conversationId/messages/file');
+      
+      debugPrint('📤 Uploading file to: $uri');
+      debugPrint('📁 File path: ${file.path}');
+      
+      final request = http.MultipartRequest('POST', uri)
+        ..headers['Authorization'] = 'Bearer $token'
+        ..files.add(await http.MultipartFile.fromPath(
+          'file', file.path,
+          filename: file.path.split(Platform.pathSeparator).last,
+        ));
+      
+      debugPrint('🚀 Sending request...');
+      final streamed = await request.send();
+      final body = await streamed.stream.bytesToString();
+      
+      debugPrint('📥 Response status: ${streamed.statusCode}');
+      debugPrint('📥 Response body: $body');
+      
+      if (streamed.statusCode == 200 || streamed.statusCode == 201) {
+        final data = jsonDecode(body) as Map<String, dynamic>;
+        return data['data'] as Map<String, dynamic>;
+      }
+      
+      debugPrint('❌ Upload failed with status ${streamed.statusCode}');
+      throw Exception('Upload file thất bại: ${streamed.statusCode} - $body');
+    } catch (e) {
+      debugPrint('❌ Upload error: $e');
+      rethrow;
     }
-    throw Exception('Upload file thất bại');
   }
 
   static Future<void> recallMessage(String messageId) async {

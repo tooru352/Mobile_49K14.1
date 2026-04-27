@@ -6,12 +6,12 @@ import 'package:http/http.dart' as http;
 import 'api_client.dart';
 
 class UploadService {
-  /// Upload ảnh bài viết từ File (mobile/desktop) → lưu vào fourpoint/posts
+  /// Upload ảnh/video bài viết từ File (mobile/desktop) → lưu vào fourpoint/posts
   static Future<String?> uploadImage(File file) async {
     return _upload(file.path, null, null, '/posts/upload-image');
   }
 
-  /// Upload ảnh bài viết từ bytes (web) → lưu vào fourpoint/posts
+  /// Upload ảnh/video bài viết từ bytes (web) → lưu vào fourpoint/posts
   static Future<String?> uploadImageBytes(List<int> bytes, String filename) async {
     return _uploadBytes(bytes, filename, '/posts/upload-image');
   }
@@ -43,7 +43,7 @@ class UploadService {
           filename: filePath.split(Platform.pathSeparator).last,
         ));
 
-      final res = await request.send().timeout(const Duration(seconds: 30));
+      final res = await request.send().timeout(const Duration(seconds: 120)); // Tăng timeout cho video
       final body = await res.stream.bytesToString();
       if (res.statusCode == 200 || res.statusCode == 201) {
         return (jsonDecode(body) as Map<String, dynamic>)['url'] as String?;
@@ -67,7 +67,7 @@ class UploadService {
         ..headers['Authorization'] = 'Bearer $token'
         ..files.add(http.MultipartFile.fromBytes('image', bytes, filename: filename));
 
-      final res = await request.send().timeout(const Duration(seconds: 30));
+      final res = await request.send().timeout(const Duration(seconds: 120)); // Tăng timeout cho video
       final body = await res.stream.bytesToString();
       if (res.statusCode == 200 || res.statusCode == 201) {
         return (jsonDecode(body) as Map<String, dynamic>)['url'] as String?;

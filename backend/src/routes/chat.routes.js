@@ -13,7 +13,7 @@ router.post('/conversations', protect, createConversation);
 router.delete('/conversations/:id', protect, deleteConversation);
 router.get('/conversations/:id/messages', protect, getMessages);
 router.post('/conversations/:id/messages', protect, sendMessage);
-router.post('/conversations/:id/messages/file', protect, upload.single('file'), sendFileMessage);
+router.post('/conversations/:id/messages/file', protect, upload.uploadChat.single('file'), sendFileMessage);
 router.patch('/messages/:id', protect, editMessage);
 router.delete('/messages/:id', protect, recallMessage);
 router.post('/messages/:id/delete-for-me', protect, deleteForMe);

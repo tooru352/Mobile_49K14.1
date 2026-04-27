@@ -29,12 +29,22 @@ class AuthService {
   /// Lưu JWT token và thông tin user vào bộ nhớ.
   static Future<Map<String, dynamic>> login(
       String email, String password) async {
+    print('🔐 Attempting login with email: $email');
     final res = await ApiClient.post('/auth/login', {
       'email': email,
       'password': password,
     });
     await ApiClient.saveToken(res['token'] as String);
     _currentUser = _resolveUser(res['data'] as Map<String, dynamic>);
+    
+    print('═══════════════════════════════════════');
+    print('📱 FRONTEND LOGIN - Saved User Info');
+    print('═══════════════════════════════════════');
+    print('📧 Email: ${_currentUser!['email']}');
+    print('👤 Name: ${_currentUser!['name']}');
+    print('🆔 ID: ${_currentUser!['_id']}');
+    print('🟢 isOnline: ${_currentUser!['isOnline']}');
+    print('═══════════════════════════════════════');
     
     // Kết nối Socket.IO sau khi đăng nhập thành công (không chặn login nếu lỗi)
     try {

@@ -146,37 +146,25 @@ class _LoginScreenState extends State<LoginScreen> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                width: 48, height: 48,
-                decoration: BoxDecoration(
-                  color: _primary,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                alignment: Alignment.center,
-                child: const Text('FP',
-                    style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 18)),
-              ),
-              const SizedBox(width: 12),
-              const Text('FourPoint Hotel',
-                  style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      color: _primary)),
-            ],
+          Container(
+            width: 64, height: 64,
+            decoration: BoxDecoration(
+              color: _primary,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            alignment: Alignment.center,
+            child: const Text('FP',
+                style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 24)),
           ),
           const SizedBox(height: 16),
-          Text(
-            'Hệ thống quản lý\nkhách sạn thông minh',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-                color: Colors.blueGrey.shade400, fontSize: 14, height: 1.6),
-          ),
+          const Text('FourPoint Hotel',
+              style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                  color: _primary)),
         ],
       ),
     );
@@ -187,16 +175,15 @@ class _LoginScreenState extends State<LoginScreen> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(40, 40, 40, 40),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('Đăng nhập',
-              style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF0F172A))),
-          const SizedBox(height: 8),
-          Text('Chào mừng trở lại!',
-              style: TextStyle(color: Colors.blueGrey.shade400, fontSize: 14)),
+          const Center(
+            child: Text('Đăng nhập',
+                style: TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF0F172A))),
+          ),
           const SizedBox(height: 32),
 
           // Form với 2 field: email và mật khẩu
@@ -209,7 +196,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   focusNode: _emailFocus,
                   nextFocus: _passwordFocus,
                   label: 'Email',
-                  hint: 'ten@fourpoint.com',
+                  hint: 'Email của bạn',
                   keyboardType: TextInputType.emailAddress,
                   textInputAction: TextInputAction.next,
                   validator: (v) {
@@ -224,7 +211,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   controller: _passwordController,
                   focusNode: _passwordFocus,
                   label: 'Mật khẩu',
-                  hint: '••••••',
+                  hint: 'Mật khẩu',
                   isPassword: true,
                   textInputAction: TextInputAction.done,
                   onSubmitted: (_) => _handleLogin(),
@@ -237,9 +224,35 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           ),
 
+          // Quên mật khẩu
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: () {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: const Text('Tính năng đang được phát triển'),
+                    backgroundColor: Colors.orange,
+                    behavior: SnackBarBehavior.floating,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    duration: const Duration(seconds: 2),
+                  ),
+                );
+              },
+              child: Text(
+                'Quên mật khẩu?',
+                style: TextStyle(
+                  color: Colors.blueGrey.shade500,
+                  fontSize: 13,
+                ),
+              ),
+            ),
+          ),
+
           // Hiển thị lỗi nếu có
           if (_errorMessage != null) ...[
-            const SizedBox(height: 4),
             _buildError(_errorMessage!),
             const SizedBox(height: 12),
           ] else
@@ -264,9 +277,9 @@ class _LoginScreenState extends State<LoginScreen> {
                       width: 22, height: 22,
                       child: CircularProgressIndicator(
                           color: Colors.white, strokeWidth: 2.5))
-                  : const Text('ĐĂNG NHẬP',
+                  : const Text('Đăng nhập',
                       style: TextStyle(
-                          fontWeight: FontWeight.bold, letterSpacing: 1.2)),
+                          fontWeight: FontWeight.w600, fontSize: 16)),
             ),
           ),
 

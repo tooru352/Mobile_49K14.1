@@ -261,12 +261,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
           ),
           child: Row(
             children: [
-              if (isEditing)
-                IconButton(
-                  icon: const Icon(Icons.close, color: AppColors.error),
-                  onPressed: widget.onEditCancel,
-                )
-              else
+              if (!isEditing)
                 IconButton(
                   icon: const Icon(Icons.add_circle_outline,
                       color: AppColors.textSecondary),
@@ -299,23 +294,59 @@ class _ChatInputBarState extends State<ChatInputBar> {
                 ),
               ),
               const SizedBox(width: AppSpacing.s),
-              GestureDetector(
-                onTap: _handleSend,
-                child: Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: isEditing
-                        ? AppColors.success
-                        : AppColors.primary,
-                    shape: BoxShape.circle,
+              if (isEditing)
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    GestureDetector(
+                      onTap: _handleSend,
+                      child: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: const BoxDecoration(
+                          color: AppColors.success,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                            Icons.check,
+                            color: Colors.white,
+                            size: 18),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    GestureDetector(
+                      onTap: widget.onEditCancel,
+                      child: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: Colors.grey.shade300,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                            Icons.close,
+                            color: AppColors.textSecondary,
+                            size: 18),
+                      ),
+                    ),
+                  ],
+                )
+              else
+                GestureDetector(
+                  onTap: _handleSend,
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: const BoxDecoration(
+                      color: AppColors.primary,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                        Icons.send,
+                        color: Colors.white,
+                        size: 18),
                   ),
-                  child: Icon(
-                      isEditing ? Icons.check : Icons.send,
-                      color: Colors.white,
-                      size: 18),
                 ),
-              ),
             ],
           ),
         ),

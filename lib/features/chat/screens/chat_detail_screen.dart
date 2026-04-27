@@ -182,6 +182,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
       if (pd != null) postShareData = PostShareData.fromMap(pd);
     } else {
       final isImage = msgType == 'image' ||
+          (content.startsWith('http') && RegExp(r'\.(jpg|jpeg|png|gif|webp)$', caseSensitive: false).hasMatch(content)) ||
           (content.startsWith('/uploads/') &&
               (content.endsWith('.jpg') ||
                   content.endsWith('.jpeg') ||
@@ -292,104 +293,334 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
   }
 
   Future<void> _handleDelete(MessageModel msg) async {
-    // Kiểm tra thời gian gửi tin nhắn
+    // Kiểm tra xem có phải tin nhắn của mình không
+    if (!msg.isMine) {
+      // Tin nhắn của đối phương - chỉ có thể xóa cho tôi
+      _confirmDeleteForMe(msg);
+      return;
+    }
+    
+    // Tin nhắn của mình - kiểm tra thời gian để quyết định có thể xóa cho mọi người không
     final now = DateTime.now();
     final timeDiff = now.difference(msg.time);
     final canDeleteForAll = timeDiff.inMinutes <= 10;
 
-    showModalBottomSheet(
+    showDialog(
       context: context,
-      backgroundColor: Colors.transparent,
-      builder: (_) => Container(
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(height: AppSpacing.m),
-            Container(
-              width: 64, height: 64,
-              decoration: BoxDecoration(
-                  color: AppColors.error.withOpacity(0.12), shape: BoxShape.circle),
-              child: const Icon(Icons.delete_outline, color: AppColors.error, size: 32),
-            ),
-            const SizedBox(height: AppSpacing.m),
-            const Text('Xóa tin nhắn?',
-                style: TextStyle(fontSize: AppTextSize.subtitle, fontWeight: FontWeight.bold)),
-            const SizedBox(height: AppSpacing.m),
-            
-            // Hiển thị thông báo nếu quá 10 phút
-            if (!canDeleteForAll)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.m),
-                child: Text(
+      builder: (_) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  color: Colors.red.withOpacity(0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.delete_outline, color: Colors.red, size: 32),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Xóa tin nhắn?',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF212121),
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              
+              // Hiển thị thông báo nếu quá 10 phút
+              if (!canDeleteForAll)
+                Text(
                   'Tin nhắn đã gửi quá 10 phút, chỉ có thể xóa cho bạn',
                   style: TextStyle(
-                    fontSize: AppTextSize.caption,
+                    fontSize: 13,
                     color: Colors.orange[700],
                     fontStyle: FontStyle.italic,
                   ),
                   textAlign: TextAlign.center,
                 ),
-              ),
-            if (!canDeleteForAll) const SizedBox(height: AppSpacing.m),
-            
-            const Divider(height: 1),
-            
-            // Nút "Xóa cho mọi người" - chỉ hiện nếu trong vòng 10 phút
-            if (canDeleteForAll) ...[
-              InkWell(
-                onTap: () { Navigator.pop(context); _confirmDeleteForAll(msg); },
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(vertical: AppSpacing.m + 4),
-                  child: Center(child: Text('Xóa cho mọi người',
-                      style: TextStyle(fontSize: AppTextSize.body, color: AppColors.error, fontWeight: FontWeight.w600))),
+              
+              const SizedBox(height: 20),
+              
+              // Nút "Xóa cho mọi người" - chỉ hiện nếu trong vòng 10 phút
+              if (canDeleteForAll)
+                SizedBox(
+                  width: double.infinity,
+                  child: TextButton(
+                    onPressed: () {
+                      Navigator.pop(context);
+                      _confirmDeleteForAll(msg);
+                    },
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                    child: const Text(
+                      'Xóa cho mọi người',
+                      style: TextStyle(
+                        color: Color(0xFF424242),
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ),
+              
+              // Nút "Xóa cho tôi" - luôn hiển thị
+              SizedBox(
+                width: double.infinity,
+                child: TextButton(
+                  onPressed: () {
+                    Navigator.pop(context);
+                    _confirmDeleteForMe(msg);
+                  },
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                  child: const Text(
+                    'Xóa cho tôi',
+                    style: TextStyle(
+                      color: Color(0xFF424242),
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
                 ),
               ),
-              const Divider(height: 1),
+              
+              const SizedBox(height: 8),
+              
+              // Nút Hủy
+              SizedBox(
+                width: double.infinity,
+                child: TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                  child: const Text(
+                    'Hủy',
+                    style: TextStyle(
+                      color: Color(0xFF1565C0),
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
             ],
-            
-            // Nút "Xóa cho tôi" - luôn hiển thị
-            InkWell(
-              onTap: () { Navigator.pop(context); _confirmDeleteForMe(msg); },
-              child: const Padding(
-                padding: EdgeInsets.symmetric(vertical: AppSpacing.m + 4),
-                child: Center(child: Text('Xóa cho tôi',
-                    style: TextStyle(fontSize: AppTextSize.body, fontWeight: FontWeight.w500))),
-              ),
-            ),
-            const Divider(height: 1),
-            InkWell(
-              onTap: () => Navigator.pop(context),
-              child: const Padding(
-                padding: EdgeInsets.symmetric(vertical: AppSpacing.m + 4),
-                child: Center(child: Text('Hủy',
-                    style: TextStyle(fontSize: AppTextSize.body, color: AppColors.textSecondary))),
-              ),
-            ),
-            SizedBox(height: MediaQuery.of(context).padding.bottom + AppSpacing.s),
-          ],
+          ),
         ),
       ),
     );
   }
 
   Future<void> _confirmDeleteForAll(MessageModel msg) async {
-    try {
-      await ChatService.recallMessage(msg.id);
-      await _loadMessages();
-      _showToast('Xóa thành công');
-    } catch (_) {}
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  color: Colors.orange.withOpacity(0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.warning_outlined, color: Colors.orange, size: 28),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Xác nhận xóa?',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF212121),
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Bạn có chắc chắn muốn xóa vĩnh viễn tin nhắn này không? Hành động này không thể hoàn tác.',
+                style: TextStyle(
+                  fontSize: 14,
+                  color: Color(0xFF757575),
+                  height: 1.4,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 24),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(context, false),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        side: BorderSide(color: Colors.grey.shade300),
+                      ),
+                      child: const Text(
+                        'Hủy',
+                        style: TextStyle(
+                          color: Color(0xFF424242),
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () => Navigator.pop(context, true),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.red,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        elevation: 0,
+                      ),
+                      child: const Text(
+                        'Xóa',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    
+    if (confirmed == true) {
+      try {
+        await ChatService.recallMessage(msg.id);
+        await _loadMessages();
+        _showToast('Xóa thành công');
+      } catch (_) {}
+    }
   }
 
   Future<void> _confirmDeleteForMe(MessageModel msg) async {
-    try {
-      await ChatService.deleteForMe(msg.id);
-      await _loadMessages();
-      _showToast('Xóa thành công');
-    } catch (_) {}
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  color: Colors.orange.withOpacity(0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.warning_outlined, color: Colors.orange, size: 28),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Xác nhận xóa?',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF212121),
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Bạn có chắc chắn muốn xóa tin nhắn này không? Hành động này không thể hoàn tác.',
+                style: TextStyle(
+                  fontSize: 14,
+                  color: Color(0xFF757575),
+                  height: 1.4,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 24),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(context, false),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        side: BorderSide(color: Colors.grey.shade300),
+                      ),
+                      child: const Text(
+                        'Hủy',
+                        style: TextStyle(
+                          color: Color(0xFF424242),
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () => Navigator.pop(context, true),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.red,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        elevation: 0,
+                      ),
+                      child: const Text(
+                        'Xóa',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    
+    if (confirmed == true) {
+      try {
+        await ChatService.deleteForMe(msg.id);
+        await _loadMessages();
+        _showToast('Xóa thành công');
+      } catch (_) {}
+    }
   }
 
   Future<void> _handleRecall(MessageModel msg) async {
@@ -401,23 +632,43 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
   }
 
   void _showToast(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: const Color(0xFF1E1E2E),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        margin: const EdgeInsets.only(bottom: 80, left: AppSpacing.l, right: AppSpacing.l),
-        duration: const Duration(seconds: 2),
-        content: Row(
-          children: [
-            const Icon(Icons.check_circle, color: AppColors.success, size: 20),
-            const SizedBox(width: AppSpacing.s),
-            Text(message,
-                style: const TextStyle(color: Colors.white, fontSize: AppTextSize.caption)),
-          ],
+    final overlay = Overlay.of(context);
+    final entry = OverlayEntry(
+      builder: (_) => Positioned(
+        bottom: 80, left: 24, right: 24,
+        child: Center(
+          child: Material(
+            color: Colors.transparent,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1E1E2E),
+                borderRadius: BorderRadius.circular(30),
+                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.2), blurRadius: 12, offset: const Offset(0, 4))],
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 24,
+                    height: 24,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFF4CAF50),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.check, color: Colors.white, size: 16),
+                  ),
+                  const SizedBox(width: 12),
+                  Text(message, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Colors.white)),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );
+    overlay.insert(entry);
+    Future.delayed(const Duration(seconds: 2), entry.remove);
   }
 
   void _handleCall() {
@@ -669,11 +920,48 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
                 : null,
           ),
           const SizedBox(width: AppSpacing.s),
-          Text(widget.userName,
-              style: const TextStyle(
-                  color: AppColors.textPrimary,
-                  fontSize: AppTextSize.subtitle,
-                  fontWeight: FontWeight.w600)),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  widget.userName,
+                  style: const TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: AppTextSize.subtitle,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: widget.isOnline 
+                            ? AppColors.success 
+                            : Colors.grey.shade400,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      widget.isOnline ? 'Đang hoạt động' : 'Không hoạt động',
+                      style: TextStyle(
+                        color: widget.isOnline 
+                            ? AppColors.success 
+                            : Colors.grey.shade600,
+                        fontSize: AppTextSize.small,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         ],
       ),
       actions: [

@@ -9,6 +9,7 @@ import '../../../core/services/user_service.dart';
 import '../../../core/services/auth_service.dart';
 import '../../../core/services/socket_service.dart';
 import '../../../core/services/unread_count_service.dart';
+import '../../../core/utils/name_formatter.dart';
 
 class ChatListScreen extends StatefulWidget {
   const ChatListScreen({super.key});
@@ -25,11 +26,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
   void initState() {
     super.initState();
     _setupSocketListener();
-    
-    // Delay 2 giây để đảm bảo backend đã cập nhật isOnline
-    Future.delayed(const Duration(seconds: 2), () {
-      if (mounted) _load();
-    });
+    _load();
   }
 
   @override
@@ -51,15 +48,25 @@ class _ChatListScreenState extends State<ChatListScreen> {
   Future<void> _load() async {
     try {
       setState(() => _isLoading = true);
+      debugPrint('📡 Fetching conversations and active users...');
       final results = await Future.wait([
         ChatService.getConversations(),
         UserService.getUsers(isOnline: true),
       ]);
       final convData = results[0] as List;
       final usersData = results[1] as List;
+      
+      final myId = AuthService.currentUser?['_id'] as String? ?? '';
+      
+      debugPrint('✅ Got ${usersData.length} active users');
+      for (var u in usersData) {
+        final m = u as Map<String, dynamic>;
+        debugPrint('  - ${m['name']} (${m['email']}) isOnline: ${m['isOnline']}');
+      }
 
       setState(() {
-        _activeUsers = usersData.map((u) {
+        // Convert to _ActiveUser list
+        final allUsers = usersData.map((u) {
           final m = u as Map<String, dynamic>;
           return _ActiveUser(
             m['_id'] as String? ?? '',
@@ -68,6 +75,15 @@ class _ChatListScreenState extends State<ChatListScreen> {
             m['avatarUrl'] as String? ?? '',
           );
         }).toList();
+        
+        // Sắp xếp: current user lên đầu
+        allUsers.sort((a, b) {
+          if (a.userId == myId) return -1;
+          if (b.userId == myId) return 1;
+          return 0;
+        });
+        
+        _activeUsers = allUsers;
 
         _conversations = convData.map((c) {
           final m = c as Map<String, dynamic>;
@@ -78,6 +94,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
           final lastMsgType = lastMsg?['type'] as String? ?? 'text';
           final lastMsgRaw = lastMsg?['content'] as String? ?? '';
           final isLastImage = lastMsgType == 'image' ||
+              (lastMsgRaw.startsWith('http') && RegExp(r'\.(jpg|jpeg|png|gif|webp)$', caseSensitive: false).hasMatch(lastMsgRaw)) ||
               (lastMsgRaw.startsWith('/uploads/') &&
                   RegExp(r'\.(jpg|jpeg|png|gif|webp)$', caseSensitive: false).hasMatch(lastMsgRaw));
           final lastMsgContent = isLastImage ? '📷 Đã gửi ảnh' : lastMsgRaw;
@@ -116,15 +133,19 @@ class _ChatListScreenState extends State<ChatListScreen> {
           String name = m['groupName'] as String? ?? '';
           String? avatarUrl;
           String? otherUserId;
+          bool isOnline = false;
           final myId = AuthService.currentUser?['_id'] as String? ?? '';
           if (!isGroup && participants.isNotEmpty) {
             final other = participants.firstWhere(
               (p) => (p as Map<String, dynamic>)['_id'] != myId,
               orElse: () => participants.first,
             ) as Map<String, dynamic>;
-            name = other['name'] as String? ?? '';
+            final fullName = other['name'] as String? ?? '';
+            final jobTitle = other['jobTitle'] as String?;
+            name = NameFormatter.formatNameWithJobTitle(fullName, jobTitle);
             avatarUrl = other['avatarUrl'] as String?;
             otherUserId = other['_id'] as String?;
+            isOnline = other['isOnline'] as bool? ?? false;
           }
           
           // Chỉ in đậm nếu MÌNH có unread count > 0
@@ -140,7 +161,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
             avatarUrl: avatarUrl,
             lastMessage: lastMsgContent,
             time: timeStr,
-            isOnline: false,
+            isOnline: isOnline,
             hasUnread: unread,
             unreadCount: myUnreadCount, // Số lượng tin nhắn chưa đọc
             isGroup: isGroup,
@@ -342,14 +363,14 @@ class _ChatListScreenState extends State<ChatListScreen> {
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.m),
             itemCount: _activeUsers.length,
-            itemBuilder: (_, i) => _buildActiveAvatar(_activeUsers[i], i == 0),
+            itemBuilder: (_, i) => _buildActiveAvatar(_activeUsers[i]),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildActiveAvatar(_ActiveUser user, bool isFirst) {
+  Widget _buildActiveAvatar(_ActiveUser user) {
     final myId = AuthService.currentUser?['_id'] as String? ?? '';
     final isCurrentUser = user.userId == myId;
     final initials = user.name.isNotEmpty

@@ -48,40 +48,54 @@ class ChatBubble extends StatelessWidget {
   }
 
   void _showContextMenu(BuildContext context) {
-    final canAct = message.isMine && message.status == MessageStatus.normal;
-    showModalBottomSheet(
+    final canEdit = message.isMine && message.status == MessageStatus.normal;
+    final canDeleteForAll = message.isMine && message.status == MessageStatus.normal;
+    
+    showDialog(
       context: context,
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
-      builder: (_) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.copy_outlined),
-              title: const Text('Sao chép'),
-              onTap: () {
-                Clipboard.setData(ClipboardData(text: message.content));
-                Navigator.pop(context);
-                onCopied?.call();
-              },
-            ),
-            if (canAct) ...[
-              const Divider(height: 1),
+      builder: (_) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          constraints: const BoxConstraints(maxWidth: 320),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Sao chép - luôn hiển thị
               ListTile(
-                leading: const Icon(Icons.edit_outlined, color: Color(0xFF1565C0)),
-                title: const Text('Chỉnh sửa'),
-                onTap: () { Navigator.pop(context); onEdit?.call(message); },
+                leading: const Icon(Icons.copy_outlined, size: 22),
+                title: const Text('Sao chép', style: TextStyle(fontSize: 15)),
+                onTap: () {
+                  Clipboard.setData(ClipboardData(text: message.content));
+                  Navigator.pop(context);
+                  onCopied?.call();
+                  _showSuccessToast(context, 'Đã sao chép');
+                },
               ),
-              const Divider(height: 1),
+              // Chỉnh sửa - chỉ tin nhắn của mình
+              if (canEdit)
+                ListTile(
+                  leading: const Icon(Icons.edit_outlined, size: 22),
+                  title: const Text('Chỉnh sửa', style: TextStyle(fontSize: 15)),
+                  onTap: () { 
+                    Navigator.pop(context); 
+                    onEdit?.call(message); 
+                  },
+                ),
+              // Xóa - luôn hiển thị (tin nhắn của mình có thể xóa cho mọi người, tin nhắn đối phương chỉ xóa cho tôi)
               ListTile(
-                leading: const Icon(Icons.delete_outline, color: Colors.red),
-                title: const Text('Xóa tin nhắn', style: TextStyle(color: Colors.red)),
-                onTap: () { Navigator.pop(context); onDelete?.call(message); },
+                leading: const Icon(Icons.delete_outline, color: Colors.red, size: 22),
+                title: Text(
+                  canDeleteForAll ? 'Xóa tin nhắn' : 'Xóa cho tôi',
+                  style: const TextStyle(color: Colors.red, fontSize: 15),
+                ),
+                onTap: () { 
+                  Navigator.pop(context); 
+                  onDelete?.call(message); 
+                },
               ),
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -90,6 +104,10 @@ class ChatBubble extends StatelessWidget {
   bool get _isImage {
     if (message.type == MessageType.image) return true;
     final c = message.content;
+    // Check cả local path và Cloudinary URL
+    if (c.startsWith('http') && RegExp(r'\.(jpg|jpeg|png|gif|webp)$', caseSensitive: false).hasMatch(c)) {
+      return true;
+    }
     return c.startsWith('/uploads/') &&
         RegExp(r'\.(jpg|jpeg|png|gif|webp)$', caseSensitive: false).hasMatch(c);
   }
@@ -571,4 +589,45 @@ class ChatBubble extends StatelessWidget {
       ),
     );
   }
+}
+
+
+void _showSuccessToast(BuildContext context, String message) {
+  final overlay = Overlay.of(context);
+  final entry = OverlayEntry(
+    builder: (_) => Positioned(
+      bottom: 80, left: 24, right: 24,
+      child: Center(
+        child: Material(
+          color: Colors.transparent,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+            decoration: BoxDecoration(
+              color: const Color(0xFF1E1E2E),
+              borderRadius: BorderRadius.circular(30),
+              boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.2), blurRadius: 12, offset: const Offset(0, 4))],
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 24,
+                  height: 24,
+                  decoration: const BoxDecoration(
+                    color: Color(0xFF4CAF50),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.check, color: Colors.white, size: 16),
+                ),
+                const SizedBox(width: 12),
+                Text(message, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Colors.white)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  overlay.insert(entry);
+  Future.delayed(const Duration(seconds: 2), entry.remove);
 }

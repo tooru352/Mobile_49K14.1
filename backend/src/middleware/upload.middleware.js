@@ -6,18 +6,25 @@ const { Readable } = require('stream');
 const storage = multer.memoryStorage();
 
 const fileFilter = (req, file, cb) => {
-  const allowedExt = /\.(jpeg|jpg|png|gif|webp|bmp)$/i;
+  const allowedExt = /\.(jpeg|jpg|png|gif|webp|bmp|mp4|mov|avi|mkv|webm)$/i;
   if (allowedExt.test(file.originalname)) {
     cb(null, true);
   } else {
-    cb(new Error('Only image files are allowed'), false);
+    cb(new Error('Only image and video files are allowed'), false);
   }
 };
 
+// Upload cho posts/avatars - cho phép ảnh và video
 const upload = multer({
   storage,
   fileFilter,
-  limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB
+  limits: { fileSize: 50 * 1024 * 1024 }, // 50 MB để hỗ trợ video
+});
+
+// Upload cho chat - cho phép tất cả file types
+const uploadChat = multer({
+  storage,
+  limits: { fileSize: 10 * 1024 * 1024 }, // 10 MB
 });
 
 /**
@@ -35,7 +42,7 @@ const uploadToCloudinary = (buffer, folder = 'fourpoint') => {
     });
     
     const stream = cloudinary.uploader.upload_stream(
-      { folder, resource_type: 'image' },
+      { folder, resource_type: 'auto' }, // 'auto' để hỗ trợ cả ảnh và file
       (error, result) => {
         if (error) {
           console.error('❌ Cloudinary error:', error);
@@ -50,4 +57,5 @@ const uploadToCloudinary = (buffer, folder = 'fourpoint') => {
 };
 
 module.exports = upload;
+module.exports.uploadChat = uploadChat;
 module.exports.uploadToCloudinary = uploadToCloudinary;

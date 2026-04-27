@@ -7,6 +7,7 @@ import '../../../features/interaction/screens/share_sheet.dart';
 import '../../../core/services/post_service.dart';
 import '../../../core/services/api_client.dart';
 import '../../../core/services/auth_service.dart';
+import '../../../core/widgets/video_player_widget.dart';
 
 export '../../../features/post/models/post_model.dart';
 
@@ -73,42 +74,7 @@ class _PostCardState extends State<PostCard> {
   }
 
   void _showOptions() {
-    final myId = AuthService.currentUser?['_id'] as String?;
-    final myRole = AuthService.currentUser?['role'] as String? ?? 'staff';
-    final isOwner = widget.post.authorId != null && widget.post.authorId == myId;
-    final isAdmin = myRole == 'admin';
-
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
-      builder: (_) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (isOwner) ...[
-              ListTile(
-                leading: const Icon(Icons.edit_outlined, color: Color(0xFF1565C0)),
-                title: const Text('Chỉnh sửa bài viết'),
-                onTap: () { Navigator.pop(context); widget.onEdit?.call(); },
-              ),
-            ],
-            if (isOwner || isAdmin)
-              ListTile(
-                leading: const Icon(Icons.delete_outline, color: Colors.red),
-                title: const Text('Xóa bài viết', style: TextStyle(color: Colors.red)),
-                onTap: () { Navigator.pop(context); widget.onDelete?.call(); },
-              ),
-            if (!isOwner && !isAdmin)
-              const ListTile(
-                leading: Icon(Icons.info_outline, color: Colors.grey),
-                title: Text('Bạn không có quyền chỉnh sửa bài viết này'),
-              ),
-          ],
-        ),
-      ),
-    );
+    // Deprecated - now using PopupMenuButton
   }
 
   @override
@@ -170,9 +136,50 @@ class _PostCardState extends State<PostCard> {
                   ],
                 ),
               ),
-              IconButton(
+              PopupMenuButton<String>(
                 icon: const Icon(Icons.more_horiz, color: Colors.grey),
-                onPressed: _showOptions,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                offset: const Offset(0, 40),
+                itemBuilder: (context) {
+                  final myId = AuthService.currentUser?['_id'] as String?;
+                  final myRole = AuthService.currentUser?['role'] as String? ?? 'staff';
+                  final isOwner = widget.post.authorId != null && widget.post.authorId == myId;
+                  final isAdmin = myRole == 'admin';
+
+                  return [
+                    if (isOwner)
+                      const PopupMenuItem<String>(
+                        value: 'edit',
+                        child: Row(
+                          children: [
+                            Icon(Icons.edit_outlined, color: Color(0xFFFF9800), size: 20),
+                            SizedBox(width: 12),
+                            Text('Chỉnh sửa'),
+                          ],
+                        ),
+                      ),
+                    if (isOwner || isAdmin)
+                      const PopupMenuItem<String>(
+                        value: 'delete',
+                        child: Row(
+                          children: [
+                            Icon(Icons.delete_outline, color: Colors.red, size: 20),
+                            SizedBox(width: 12),
+                            Text('Xóa', style: TextStyle(color: Colors.red)),
+                          ],
+                        ),
+                      ),
+                  ];
+                },
+                onSelected: (value) {
+                  if (value == 'edit') {
+                    widget.onEdit?.call();
+                  } else if (value == 'delete') {
+                    widget.onDelete?.call();
+                  }
+                },
               ),
             ],
           ),
@@ -334,10 +341,22 @@ class _PostCardState extends State<PostCard> {
   }
 
   Widget _buildImage(String path) {
-    // Ảnh từ server (URL tuyệt đối hoặc path /uploads/...)
+    // Ảnh/Video từ server (URL tuyệt đối hoặc path /uploads/...)
     final url = path.startsWith('http')
         ? path
         : '${ApiClient.baseUrl.replaceAll('/api', '')}$path';
+    
+    // Kiểm tra xem có phải video không
+    final isVideo = _isVideoUrl(url);
+    
+    if (isVideo) {
+      return VideoPlayerWidget(
+        videoUrl: url,
+        autoPlay: false,
+        looping: false,
+      );
+    }
+    
     return Image.network(
       url,
       width: double.infinity,
@@ -348,6 +367,16 @@ class _PostCardState extends State<PostCard> {
         child: const Icon(Icons.broken_image, size: 48, color: Colors.grey),
       ),
     );
+  }
+
+  bool _isVideoUrl(String url) {
+    final lowerUrl = url.toLowerCase();
+    return lowerUrl.endsWith('.mp4') ||
+        lowerUrl.endsWith('.mov') ||
+        lowerUrl.endsWith('.avi') ||
+        lowerUrl.endsWith('.mkv') ||
+        lowerUrl.endsWith('.webm') ||
+        lowerUrl.contains('/video/');
   }
 
   String _emotionEmoji(String emotion) {

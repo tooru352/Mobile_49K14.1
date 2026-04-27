@@ -249,13 +249,13 @@ class HomeScreenState extends State<HomeScreen> {
 
   Future<void> _deletePost(PostData post) async {
     final confirmed = await _showConfirmDialog(
-      icon: Icons.delete_outline,
-      iconBgColor: const Color(0xFFFFEBEE),
-      iconColor: Colors.red,
+      icon: Icons.warning_amber_rounded,
+      iconBgColor: const Color(0xFFFFCDD2),
+      iconColor: const Color(0xFFD32F2F),
       title: 'Xác nhận xóa?',
-      message: 'Bạn có chắc chắn muốn xóa bài viết này không?',
+      message: 'Bạn có chắc chắn muốn xóa bài viết này không? Hành động này không thể hoàn tác.',
       confirmLabel: 'Xóa',
-      confirmColor: Colors.red,
+      confirmColor: const Color(0xFFD32F2F),
     );
     if (confirmed && post.id != null) {
       try {
@@ -280,45 +280,97 @@ class HomeScreenState extends State<HomeScreen> {
     final result = await showDialog<bool>(
       context: context,
       builder: (_) => Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Container(
-                    width: 48, height: 48,
-                    decoration: BoxDecoration(color: iconBgColor, shape: BoxShape.circle),
-                    child: Icon(icon, color: iconColor, size: 26),
+                    width: 56, 
+                    height: 56,
+                    decoration: BoxDecoration(
+                      color: iconBgColor, 
+                      shape: BoxShape.circle
+                    ),
+                    child: Icon(icon, color: iconColor, size: 32),
                   ),
                   const SizedBox(width: 16),
-                  Expanded(child: Text(title,
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const SizedBox(height: 4),
+                        Text(
+                          title,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold, 
+                            fontSize: 20,
+                            color: Color(0xFF212121),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          message, 
+                          style: const TextStyle(
+                            color: Color(0xFF757575), 
+                            fontSize: 14, 
+                            height: 1.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               ),
-              const SizedBox(height: 16),
-              Text(message, style: TextStyle(color: Colors.grey[600], fontSize: 14, height: 1.5)),
               const SizedBox(height: 24),
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  OutlinedButton(
-                    onPressed: () => Navigator.pop(context, false),
-                    style: OutlinedButton.styleFrom(
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
-                    child: const Text('Hủy', style: TextStyle(color: Colors.black87)),
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(context, false),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        side: BorderSide(color: Colors.grey.shade300),
+                      ),
+                      child: const Text(
+                        'Hủy', 
+                        style: TextStyle(
+                          color: Color(0xFF424242),
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
                   ),
                   const SizedBox(width: 12),
-                  ElevatedButton(
-                    onPressed: () => Navigator.pop(context, true),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: confirmColor,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () => Navigator.pop(context, true),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: confirmColor,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        elevation: 0,
+                      ),
+                      child: Text(
+                        confirmLabel, 
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
-                    child: Text(confirmLabel, style: const TextStyle(color: Colors.white)),
                   ),
                 ],
               ),
@@ -334,7 +386,7 @@ class HomeScreenState extends State<HomeScreen> {
     final overlay = Overlay.of(context);
     final entry = OverlayEntry(
       builder: (_) => Positioned(
-        bottom: 80, left: 24, right: 24,
+        top: 60, left: 24, right: 24,
         child: Center(
           child: Material(
             color: Colors.transparent,

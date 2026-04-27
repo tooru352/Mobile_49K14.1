@@ -25,11 +25,14 @@ const { uploadToCloudinary } = require('../middleware/upload.middleware');
 const getUsers = async (req, res, next) => {
   try {
     const { department, search, isOnline } = req.query;
+    console.log(`📋 getUsers called with: department=${department}, search=${search}, isOnline=${isOnline}`);
+    
     const filter = {}; // không filter isActive để hiển thị cả tài khoản bị khóa
 
     if (department) filter.department = department;
     if (isOnline === 'true') {
       filter.isOnline = true;
+      console.log('🔍 Filtering for isOnline: true');
     }
 
     // Tìm kiếm full-text trên nhiều field
@@ -41,9 +44,16 @@ const getUsers = async (req, res, next) => {
       ];
     }
 
+    console.log('🔎 Filter:', JSON.stringify(filter));
+    
     const users = await User.find(filter)
       .sort({ isActive: -1, name: 1 }) // active trước, rồi sort tên
       .populate('managerId', 'name jobTitle department'); // lấy thông tin người quản lý
+
+    console.log(`✅ Found ${users.length} users`);
+    for (const u of users) {
+      console.log(`  - ${u.name} (${u.email}) isOnline: ${u.isOnline}`);
+    }
 
     res.json({ success: true, data: users });
   } catch (error) {

@@ -66,15 +66,59 @@ const getTasks = async (req, res, next) => {
         Task.countDocuments({ assignee: req.user._id, status: 'in_progress' }),
         Task.countDocuments({ assignee: req.user._id, status: 'completed' }),
       ]);
+      
+      console.log('═══════════════════════════════════════');
+      console.log('📊 STAFF STATS DEBUG');
+      console.log('═══════════════════════════════════════');
+      console.log('User:', req.user.name);
+      console.log('In Progress:', inProgress);
+      console.log('Completed:', completed);
+      
+      // Debug: Check tasks with 100% progress
+      const tasksWithFullProgress = await Task.find({
+        assignee: req.user._id,
+        progress: { $gte: 100 }
+      }).select('title progress status');
+      
+      console.log('\n🔍 Tasks with 100% progress:');
+      for (const t of tasksWithFullProgress) {
+        console.log(`  - ${t.title}: progress=${t.progress}%, status=${t.status}`);
+      }
+      console.log('═══════════════════════════════════════\n');
+      
       stats = { inProgress, completed };
     } else {
       // Manager stats: Exclude rejected tasks
+      // "Đang thực hiện" bao gồm: pending_acceptance, pending, in_progress
       const [totalCount, inProgress, completed, urgent] = await Promise.all([
         Task.countDocuments({ status: { $ne: 'rejected' } }),
-        Task.countDocuments({ status: 'in_progress' }),
+        Task.countDocuments({ status: { $in: ['pending_acceptance', 'pending', 'in_progress'] } }),
         Task.countDocuments({ status: 'completed' }),
         Task.countDocuments({ priority: 'Khẩn cấp', status: { $nin: ['completed', 'rejected'] } }),
       ]);
+      
+      console.log('═══════════════════════════════════════');
+      console.log('📊 MANAGER STATS DEBUG');
+      console.log('═══════════════════════════════════════');
+      console.log('User:', req.user.name);
+      console.log('Total:', totalCount);
+      console.log('In Progress (pending_acceptance + pending + in_progress):', inProgress);
+      console.log('Completed:', completed);
+      console.log('Urgent:', urgent);
+      
+      // Debug: Check all task statuses
+      const allTasks = await Task.find({ status: { $ne: 'rejected' } })
+        .select('title status progress');
+      
+      console.log('\n🔍 All tasks:');
+      const statusCount = {};
+      for (const t of allTasks) {
+        console.log(`  - ${t.title}: status=${t.status}, progress=${t.progress}%`);
+        statusCount[t.status] = (statusCount[t.status] || 0) + 1;
+      }
+      console.log('\n📊 Status breakdown:', statusCount);
+      console.log('═══════════════════════════════════════\n');
+      
       stats = { total: totalCount, inProgress, completed, urgent };
     }
 
@@ -188,7 +232,18 @@ const updateTask = async (req, res, next) => {
     if (deadline !== undefined) task.deadline = deadline;
     if (location !== undefined) task.location = location;
     if (status !== undefined) task.status = status;
-    if (progress !== undefined) task.progress = progress;
+    if (progress !== undefined) {
+      task.progress = progress;
+      // Tự động chuyển sang completed khi progress = 100
+      if (progress >= 100 && task.status !== 'completed') {
+        task.status = 'completed';
+        task.progress = 100;
+        task.completedAt = new Date();
+        task.confirmedBy = req.user._id;
+        
+        console.log(`✅ Auto-completed task: ${task.title} (progress: ${progress}%)`);
+      }
+    }
 
     await task.save();
     await task.populate('assignee', 'name avatarUrl department');
