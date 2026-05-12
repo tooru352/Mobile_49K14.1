@@ -30,10 +30,19 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   }
 
   Future<void> _checkSchedule() async {
-    // ScheduleTable sẽ fetch API và cache vào ScheduleStore
-    // Chỉ cần check cache từ ScheduleStore
-    if (mounted) {
-      setState(() { _hasSchedule = ScheduleStore.has(_weekStart); });
+    // Gọi API để kiểm tra lịch tuần hiện tại
+    try {
+      final schedule = await ScheduleService.getByWeek(_weekStart);
+      if (schedule != null) {
+        ScheduleStore.save(_weekStart, schedule.shifts.map((s) => s.days).toList());
+      }
+      if (mounted) {
+        setState(() { _hasSchedule = schedule != null; });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() { _hasSchedule = ScheduleStore.has(_weekStart); });
+      }
     }
   }
 
@@ -114,7 +123,15 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     onNext: _nextWeek,
                   ),
                   if (!_isPastWeek && _isManager) _buildActionButtons(),
-                  ScheduleTable(key: ValueKey('$_weekStart-$_hasSchedule'), weekStart: _weekStart),
+                  ScheduleTable(
+                    key: ValueKey('$_weekStart-$_hasSchedule'),
+                    weekStart: _weekStart,
+                    onScheduleLoaded: (has) {
+                      if (mounted && _hasSchedule != has) {
+                        setState(() => _hasSchedule = has);
+                      }
+                    },
+                  ),
                   const SizedBox(height: 12),
                   ShiftSummary(weekStart: _weekStart),
                   const SizedBox(height: 12),

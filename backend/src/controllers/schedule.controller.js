@@ -1,12 +1,23 @@
 const Schedule = require('../models/Schedule');
 const Notification = require('../models/Notification');
 
-// Normalize a date to Monday midnight
-const toMonday = (date) => {
-  const d = new Date(date);
-  const day = d.getDay(); // 0=Sun, 1=Mon...
-  const diff = d.getDate() - day + (day === 0 ? -6 : 1);
-  return new Date(d.getFullYear(), d.getMonth(), diff);
+// Normalize a date string "YYYY-MM-DD" to Monday at UTC midnight
+const toMonday = (dateInput) => {
+  // Parse "YYYY-MM-DD" directly as UTC to avoid timezone shift
+  let year, month, day;
+  if (typeof dateInput === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateInput)) {
+    [year, month, day] = dateInput.split('-').map(Number);
+  } else {
+    const d = new Date(dateInput);
+    year = d.getUTCFullYear();
+    month = d.getUTCMonth() + 1;
+    day = d.getUTCDate();
+  }
+  // Build UTC date
+  const d = new Date(Date.UTC(year, month - 1, day));
+  const dow = d.getUTCDay(); // 0=Sun, 1=Mon...
+  const diff = day - dow + (dow === 0 ? -6 : 1);
+  return new Date(Date.UTC(year, month - 1, diff));
 };
 
 // GET /api/schedules

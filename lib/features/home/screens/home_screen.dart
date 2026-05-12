@@ -2,7 +2,6 @@
 import '../widgets/post_card.dart';
 import '../widgets/story_input.dart';
 import 'notification_screen.dart';
-import '../../../features/post/models/post_model.dart';
 import '../../../features/post/screens/create_post_screen.dart';
 import '../../../core/services/post_service.dart';
 import '../../../core/services/auth_service.dart';
@@ -68,7 +67,7 @@ class HomeScreenState extends State<HomeScreen> {
   void scrollToPost(String postId) {
     final index = _posts.indexWhere((p) => p.id == postId);
     if (index != -1) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToIndex(postId, index));
+      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToIndex(postId));
     } else {
       _waitAndScroll(postId, retries: 15);
     }
@@ -78,7 +77,7 @@ class HomeScreenState extends State<HomeScreen> {
     if (!mounted || retries <= 0) return;
     final index = _posts.indexWhere((p) => p.id == postId);
     if (index != -1) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToIndex(postId, index));
+      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToIndex(postId));
       return;
     }
     Future.delayed(const Duration(milliseconds: 300), () {
@@ -86,7 +85,7 @@ class HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  Future<void> _scrollToIndex(String postId, int index) async {
+  Future<void> _scrollToIndex(String postId) async {
     if (!mounted || !_scrollController.hasClients) return;
 
     // Thử ensureVisible nếu widget đã trong viewport

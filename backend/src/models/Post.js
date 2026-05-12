@@ -26,7 +26,7 @@ const postSchema = new mongoose.Schema(
     },
     audience: {
       type: String,
-      enum: ['toan_khach_san', 'bo_phan', 'chi_minh_toi'],
+      enum: ['toan_khach_san', 'chi_minh_toi'],
       default: 'toan_khach_san',
     },
     taggedUsers: [

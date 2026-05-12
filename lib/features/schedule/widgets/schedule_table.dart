@@ -12,7 +12,8 @@ const double _headerHeight = 36.0;
 
 class ScheduleTable extends StatefulWidget {
   final DateTime weekStart;
-  const ScheduleTable({super.key, required this.weekStart});
+  final void Function(bool hasSchedule)? onScheduleLoaded;
+  const ScheduleTable({super.key, required this.weekStart, this.onScheduleLoaded});
 
   @override
   State<ScheduleTable> createState() => _ScheduleTableState();
@@ -23,8 +24,8 @@ class _ScheduleTableState extends State<ScheduleTable> {
   bool _loading = true;
   final ScrollController _hScroll = ScrollController();
 
-  // Static cache — chỉ fetch 1 lần cho toàn app
-  static List<Map<String, dynamic>> _cachedUsers = [];
+  // Danh sách employees hiển thị (từ schedule hoặc all staff)
+  List<Map<String, dynamic>> _displayUsers = [];
 
   @override
   void initState() {
@@ -49,29 +50,47 @@ class _ScheduleTableState extends State<ScheduleTable> {
   Future<void> _fetchData() async {
     setState(() => _loading = true);
     try {
-      // Fetch users chỉ 1 lần, cache static, sort theo tên, lọc bỏ manager/admin
-      if (_cachedUsers.isEmpty) {
+      // Fetch schedule trước
+      final scheduleResult = await ScheduleService.getByWeek(widget.weekStart);
+      
+      List<Map<String, dynamic>> displayUsers;
+      if (scheduleResult != null) {
+        // Nếu có schedule, dùng employees từ schedule (giữ nguyên thứ tự)
+        final shifts = scheduleResult.shifts.map((s) => s.days).toList();
+        ScheduleStore.save(widget.weekStart, shifts);
+        
+        displayUsers = scheduleResult.shifts
+            .map((s) => {
+              'name': s.employee.name,
+              '_id': s.employee.id,
+              'role': s.employee.jobTitle ?? 'Staff',
+              'avatarUrl': s.employee.avatarUrl,
+            })
+            .toList();
+      } else {
+        // Nếu chưa có schedule, fetch all staff và sort
         final users = await UserService.getUsers();
-        _cachedUsers = users
+        displayUsers = users
             .map((u) => u as Map<String, dynamic>)
             .where((u) => u['role'] == 'staff')
             .toList();
-        _cachedUsers.sort((a, b) =>
+        displayUsers.sort((a, b) =>
             (a['name'] ?? '').toString().compareTo((b['name'] ?? '').toString()));
       }
-
-      // Fetch schedule theo tuần
-      final scheduleResult = await ScheduleService.getByWeek(widget.weekStart);
-      if (scheduleResult != null) {
-        final shifts = scheduleResult.shifts.map((s) => s.days).toList();
-        ScheduleStore.save(widget.weekStart, shifts);
+      
+      if (mounted) {
+        widget.onScheduleLoaded?.call(scheduleResult != null);
+        setState(() {
+          _displayUsers = displayUsers;
+          _schedule = scheduleResult;
+          _loading = false;
+        });
       }
-      if (mounted) setState(() {
-        _schedule = scheduleResult;
-        _loading = false;
-      });
     } catch (_) {
-      if (mounted) setState(() { _loading = false; });
+      if (mounted) {
+        widget.onScheduleLoaded?.call(ScheduleStore.has(widget.weekStart));
+        setState(() { _loading = false; });
+      }
     }
   }
 
@@ -93,8 +112,8 @@ class _ScheduleTableState extends State<ScheduleTable> {
       );
     }
 
-    // Luôn dùng _cachedUsers làm danh sách chuẩn (sort theo tên)
-    // Map shifts từ schedule vào đúng nhân viên theo ID
+    // Luôn dùng _displayUsers làm danh sách hiển thị
+    // Nếu có schedule, shifts đã được map đúng thứ tự từ _fetchData
     final shiftsMap = <String, List<String?>>{};
     if (_schedule != null) {
       for (final s in _schedule!.shifts) {
@@ -102,7 +121,7 @@ class _ScheduleTableState extends State<ScheduleTable> {
       }
     }
 
-    final rowCount = _cachedUsers.length;
+    final rowCount = _displayUsers.length;
 
     if (rowCount == 0) {
       return const Padding(
@@ -126,7 +145,7 @@ class _ScheduleTableState extends State<ScheduleTable> {
               children: [
                 _nameHeader(),
                 ...List.generate(rowCount, (i) {
-                  final user = _cachedUsers[i];
+                  final user = _displayUsers[i];
                   final name = user['name'] ?? '';
                   const sub = 'Staff';
                   return _nameCell(name, sub);
@@ -144,7 +163,7 @@ class _ScheduleTableState extends State<ScheduleTable> {
                   children: [
                     _dayHeaderRow(),
                     ...List.generate(rowCount, (i) {
-                      final userId = _cachedUsers[i]['_id'] ?? '';
+                      final userId = _displayUsers[i]['_id'] ?? '';
                       final days = shiftsMap[userId];
                       return SizedBox(
                         height: _rowHeight,

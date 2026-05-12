@@ -79,6 +79,9 @@ class _CreateScheduleScreenState extends State<CreateScheduleScreen> {
                 avatarUrl: u['avatarUrl'],
               ))
           .toList();
+      // Sort theo tên để đồng nhất với ScheduleTable và EditScheduleScreen
+      employees.sort((a, b) => a.name.compareTo(b.name));
+      
       if (mounted) {
         setState(() {
           _employees = employees;

@@ -56,22 +56,19 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
 
   Future<void> _fetchData() async {
     try {
-      // Fetch employees và schedule song song
-      final results = await Future.wait([
-        UserService.getUsers(),
-        ScheduleService.getByWeek(widget.weekStart),
-      ]);
-      final users = results[0] as List;
-      final schedule = results[1] as ScheduleModel?;
+      // Fetch schedule trước
+      final schedule = await ScheduleService.getByWeek(widget.weekStart);
 
-      // Chỉ lấy nhân viên đã có trong schedule, giữ đúng thứ tự
       List<ScheduleEmployee> employees;
       List<List<String?>> schedules;
 
       if (schedule != null) {
+        // Nếu có schedule, dùng employees từ schedule (giữ nguyên thứ tự)
         employees = schedule.shifts.map((s) => s.employee).toList();
         schedules = schedule.shifts.map((s) => s.days).toList();
       } else {
+        // Nếu chưa có schedule, fetch all staff và sort
+        final users = await UserService.getUsers();
         employees = users
             .where((u) => (u['role'] ?? 'staff') == 'staff')
             .map((u) => ScheduleEmployee(
@@ -82,6 +79,7 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
                   avatarUrl: u['avatarUrl'],
                 ))
             .toList();
+        employees.sort((a, b) => a.name.compareTo(b.name));
         schedules = List.generate(employees.length, (_) => List.filled(7, null));
       }
 
@@ -309,13 +307,22 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
                       );
                       if (confirmed) {
                         try {
-                          final shifts = ScheduleService.toApiShifts(
-                            _employees.map((e) => e.id).toList(),
-                            _schedules,
-                          );
+                          // Chỉ gửi nhân viên có ít nhất 1 ca làm việc (không phải toàn null)
+                          final shiftsToSave = <Map<String, dynamic>>[];
+                          for (int i = 0; i < _employees.length; i++) {
+                            final days = _schedules[i];
+                            // Kiểm tra có ít nhất 1 ca không null/empty
+                            if (days.any((d) => d != null && d.isNotEmpty)) {
+                              shiftsToSave.add({
+                                'employee': _employees[i].id,
+                                'days': days.map((s) => s ?? '').toList(),
+                              });
+                            }
+                          }
+                          
                           await ScheduleService.update(
                             weekStart: widget.weekStart,
-                            shifts: shifts,
+                            shifts: shiftsToSave,
                           );
                           // Cập nhật local cache
                           ScheduleStore.save(widget.weekStart, _schedules);
